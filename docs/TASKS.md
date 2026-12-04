@@ -1,23 +1,23 @@
 # HoneyJar task board
 
-As of Nov 27, 2026 (ET)
+As of Dec 4, 2026 (ET)
 
-This file is the source of truth for HoneyJar tracking and replaces the Grok Pages Master Task Board. Update only the rows that change, ideally in the same PR as the code. The project has been paused since Nov 27 until Jeremy says go.
+This file is the source of truth for HoneyJar tracking and replaces the Grok Pages Master Task Board. Update only the rows that change, ideally in the same PR as the code. P0 next is HJ-013 (F4c test suite). P1/F2 work stays on hold.
 
 ## Summary
 
 | Status | Count |
 |---|---:|
-| Backlog | 20 |
-| In Progress (Dev) | 0 |
+| Backlog | 19 |
+| In Progress (Dev) | 1 |
 | Testing (QA) | 7 |
 | Docs | 0 |
-| Deployment (DevOps) | 2 |
-| Done | 21 |
+| Deployment (DevOps) | 0 |
+| Done | 23 |
 | Blocked | 2 |
 | **Total** | **52** |
 
-On hold: 9 (7 Testing, 2 Blocked). The two Deployment tickets are awaiting Jeremy's merge approval, not marked on hold.
+On hold: 9 (7 Testing, 2 Blocked).
 
 ## Tickets
 
@@ -31,12 +31,12 @@ On hold: 9 (7 Testing, 2 Blocked). The two Deployment tickets are awaiting Jerem
 | HJ-005 | P0 | F4a | HJF1 receipt file format with legacy read fallback | - | Done | HJ-002 | [#14](https://github.com/davisjw/HoneyJar/pull/14) |
 | HJ-006 | P0 | F4a | `npm run files:rekey` migration command | - | Done | HJ-005 | [#15](https://github.com/davisjw/HoneyJar/pull/15) |
 | HJ-007 | P0 | F4a | `compose.yaml` defaults to production mode with no built-in dev secret | - | Done | HJ-003 | [#13](https://github.com/davisjw/HoneyJar/pull/13) |
-| HJ-008 | P0 | F4a | F4a test suite: file format, rekey, production-mode guard matrix | DevOps | Deployment (DevOps) | HJ-003, HJ-004, HJ-005, HJ-006 | [#37](https://github.com/davisjw/HoneyJar/pull/37) |
+| HJ-008 | P0 | F4a | F4a test suite: file format, rekey, production-mode guard matrix | - | Done | HJ-003, HJ-004, HJ-005, HJ-006 | [#37](https://github.com/davisjw/HoneyJar/pull/37) |
 | HJ-009 | P0 | F4a | QA: review and verify F4a | - | Done | HJ-001, HJ-003, HJ-004, HJ-005, HJ-006, HJ-007, HJ-008, HJ-019 | [#37](https://github.com/davisjw/HoneyJar/pull/37) |
 | HJ-010 | P0 | F4c | Encrypt `profiles.openai_key` on write in `profile.update` | - | Done | HJ-002 | [#15](https://github.com/davisjw/HoneyJar/pull/15) |
 | HJ-011 | P0 | F4c | Decrypt the OpenAI key just before the advisor call; handle legacy and failure | - | Done | HJ-002 | [#15](https://github.com/davisjw/HoneyJar/pull/15) |
-| HJ-012 | P0 | F4c | `npm run secrets:migrate` and production-mode startup migration | DevOps | Deployment (DevOps) | HJ-001, HJ-002, HJ-010 | [#17](https://github.com/davisjw/HoneyJar/pull/17) |
-| HJ-013 | P0 | F4c | F4c test suite: secret-box migration, carry-through, rotation, Bearer mock | - | Backlog | HJ-010, HJ-011, HJ-012 | - |
+| HJ-012 | P0 | F4c | `npm run secrets:migrate` and production-mode startup migration | - | Done | HJ-001, HJ-002, HJ-010 | [#17](https://github.com/davisjw/HoneyJar/pull/17) |
+| HJ-013 | P0 | F4c | F4c test suite: secret-box migration, carry-through, rotation, Bearer mock | Lead Developer | In Progress (Dev) | HJ-010, HJ-011, HJ-012 | [#40](https://github.com/davisjw/HoneyJar/pull/40) |
 | HJ-014 | P0 | F4c | QA: review and verify F4c | - | Backlog | HJ-010, HJ-011, HJ-012, HJ-013 | - |
 | HJ-015 | P0 | F5a | Correct `docs/features.md` mismatches | - | Done | — | [#6](https://github.com/davisjw/HoneyJar/pull/6) |
 | HJ-016 | P0 | F5a | Correct `docs/plan.md` and write the approved plan amendment | - | Done | — | [#6](https://github.com/davisjw/HoneyJar/pull/6) |
@@ -78,15 +78,11 @@ On hold: 9 (7 Testing, 2 Blocked). The two Deployment tickets are awaiting Jerem
 
 ## Awaiting Jeremy's merge approval
 
-Recorded Nov 20; live PR state was not re-verified on Nov 27.
-
-- [PR #17](https://github.com/davisjw/HoneyJar/pull/17) (HJ-012): QA passed at `4bc8ba98`; dependabot check was queued; merge was queued for Jeremy after #15 (which merged Nov 20, `d3a8feb8`).
-- [PR #37](https://github.com/davisjw/HoneyJar/pull/37) (HJ-008): QA passed at `340864f4`, CI green. The Docker AC1 gap was accepted (no Docker available; the production build was verified). Merge queued for Jeremy.
+None pending as of Dec 4, 2026 (ET).
 
 ## What's next
 
-- After those merges, mark HJ-012 and HJ-008 Done.
-- Then the remaining P0 backlog, in ledger order: HJ-013 (F4c test suite), HJ-014 (F4c QA), HJ-018 (`docs/install.md`), HJ-020 (F5a QA), HJ-050 (P0 docs refresh). Finish P0 before any new P1 work, with about 3 tickets in dev at most.
+- P0 next is HJ-013 (F4c test suite). Then the remaining P0 backlog, in ledger order: HJ-014 (F4c QA), HJ-018 (`docs/install.md`), HJ-020 (F5a QA), HJ-050 (P0 docs refresh). Finish P0 before any new P1 work, with about 3 tickets in dev at most.
 - P1/F2 work stays on hold: [PR #8](https://github.com/davisjw/HoneyJar/pull/8) (HJ-043–047), [PR #10](https://github.com/davisjw/HoneyJar/pull/10) (HJ-021, HJ-022), [PR #11](https://github.com/davisjw/HoneyJar/pull/11) (HJ-042), [PR #12](https://github.com/davisjw/HoneyJar/pull/12) (HJ-023).
 - The phase docs-refresh tickets are HJ-050 (end of P0) and HJ-051 (end of P1).
 - P2 nit (non-blocking, logged Nov 20 with HJ-008): assert the non-production warnings in `production-secret.test.ts:387-406`.
@@ -111,7 +107,7 @@ Recorded Nov 20; live PR state was not re-verified on Nov 27.
 
 **HJ-007 — Compose production default.** `compose.yaml` has no built-in dev secret and defaults `HONEYJAR_ENV` to `production`. `docker compose up` without `BETTER_AUTH_SECRET` hard-stops with the HJ-003 message. Same PR and merge as HJ-003 ([#13](https://github.com/davisjw/HoneyJar/pull/13)).
 
-**HJ-008 — F4a test suite.** F4a file-format, rekey, and production-mode guard matrix; new tests listed in `package.json` `test`. QA passed Nov 20 on [#37](https://github.com/davisjw/HoneyJar/pull/37) at `340864f4`, CI green. Docker AC1 gap accepted: no Docker was available, so AC1 was not verified on the Docker image; the production build was verified. Merge queued for Jeremy. P2 nit: assert the non-production warnings in `production-secret.test.ts:387-406`. The ledger has no `- **PR:**` field for this ticket; #37 is taken from the Status line.
+**HJ-008 — F4a test suite.** F4a file-format, rekey, and production-mode guard matrix; new tests listed in `package.json` `test`. Merged in [#37](https://github.com/davisjw/HoneyJar/pull/37) on Nov 20, 2026, 2:36 PM ET by davisjw (merge `7a8e1387`, head `340864f4`). Docker AC1 gap accepted: no Docker was available, so AC1 was not verified on the Docker image; the production build was verified. P2 nit: assert the non-production warnings in `production-secret.test.ts:387-406`.
 
 **HJ-009 — F4a QA.** F4a AC1–AC3 and the compose hard-stop / upgrade note, verified via the [#37](https://github.com/davisjw/HoneyJar/pull/37) review on Nov 20. Note: `docker compose up` has not been run (dev VM has no Docker), which is the accepted HJ-008 Docker AC1 gap. No `- **PR:**` field in the ledger.
 
@@ -119,9 +115,9 @@ Recorded Nov 20; live PR state was not re-verified on Nov 27.
 
 **HJ-011 — Decrypt just in time.** The advisor decrypts immediately before the Bearer call; legacy plaintext passes through; decrypt failure shows "Re-enter your OpenAI key in Customize" and sends nothing; the key never appears in logs. Same PR and merge as HJ-010 ([#15](https://github.com/davisjw/HoneyJar/pull/15)).
 
-**HJ-012 — `secrets:migrate`.** Idempotent encryption of legacy `openai_key` values (and re-wrap on rotation); also runs at startup in production mode. After migration, `select openai_key from profiles` shows only `hjs1:` envelopes. QA passed Nov 20 at `4bc8ba98` on [#17](https://github.com/davisjw/HoneyJar/pull/17); merge queued for Jeremy. Live state not re-verified.
+**HJ-012 — `secrets:migrate`.** Idempotent encryption of legacy `openai_key` values (and re-wrap on rotation); also runs at startup in production mode. After migration, `select openai_key from profiles` shows only `hjs1:` envelopes. Merged in [#17](https://github.com/davisjw/HoneyJar/pull/17) on Nov 21, 2026, 10:50 PM ET by davisjw (merge `5e91ce94`, head `4bc8ba98`).
 
-**HJ-013 — F4c test suite.** Automated coverage of AC4/AC5, migration, carry-through, rotation, and a mock OpenAI Bearer assertion; tests listed in `package.json` `test`. Backlog; unblocked after HJ-012 merges.
+**HJ-013 — F4c test suite.** Automated coverage of AC4/AC5, migration, carry-through, rotation, and a mock OpenAI Bearer assertion; tests listed in `package.json` `test`. Backlog; unblocked now that HJ-012 is merged.
 
 **HJ-014 — F4c QA.** Confirm AC4/AC5 and that the key never appears in logs or client payloads. Depends on HJ-013.
 
