@@ -8,8 +8,8 @@ This file is the source of truth for HoneyJar tracking and replaces the Grok Pag
 
 | Status | Count |
 |---|---:|
-| Backlog | 20 |
-| In Progress (Dev) | 0 |
+| Backlog | 19 |
+| In Progress (Dev) | 1 |
 | Testing (QA) | 7 |
 | Docs | 0 |
 | Deployment (DevOps) | 0 |
@@ -36,7 +36,7 @@ On hold: 9 (7 Testing, 2 Blocked).
 | HJ-010 | P0 | F4c | Encrypt `profiles.openai_key` on write in `profile.update` | - | Done | HJ-002 | [#15](https://github.com/davisjw/HoneyJar/pull/15) |
 | HJ-011 | P0 | F4c | Decrypt the OpenAI key just before the advisor call; handle legacy and failure | - | Done | HJ-002 | [#15](https://github.com/davisjw/HoneyJar/pull/15) |
 | HJ-012 | P0 | F4c | `npm run secrets:migrate` and production-mode startup migration | - | Done | HJ-001, HJ-002, HJ-010 | [#17](https://github.com/davisjw/HoneyJar/pull/17) |
-| HJ-013 | P0 | F4c | F4c test suite: secret-box migration, carry-through, rotation, Bearer mock | - | Backlog | HJ-010, HJ-011, HJ-012 | - |
+| HJ-013 | P0 | F4c | F4c test suite: secret-box migration, carry-through, rotation, Bearer mock | Lead Developer | In Progress (Dev) | HJ-010, HJ-011, HJ-012 | [#40](https://github.com/davisjw/HoneyJar/pull/40) |
 | HJ-014 | P0 | F4c | QA: review and verify F4c | - | Backlog | HJ-010, HJ-011, HJ-012, HJ-013 | - |
 | HJ-015 | P0 | F5a | Correct `docs/features.md` mismatches | - | Done | — | [#6](https://github.com/davisjw/HoneyJar/pull/6) |
 | HJ-016 | P0 | F5a | Correct `docs/plan.md` and write the approved plan amendment | - | Done | — | [#6](https://github.com/davisjw/HoneyJar/pull/6) |
