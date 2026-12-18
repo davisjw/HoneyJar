@@ -25,13 +25,27 @@ async function loadMigrations() {
  * @param {{ name: string, sql: string }[]} files
  */
 async function assertExternalIds(db, files) {
-  const target = files.find((file) => file.name === TARGET);
+  const targetIndex = files.findIndex((file) => file.name === TARGET);
+  const target = files[targetIndex];
   assert.ok(target, `${TARGET} is in migrations/`);
+  const keysetIndex = files.findIndex((file) => file.name === "0027_txn_keyset.sql");
+  assert.ok(
+    keysetIndex > targetIndex,
+    "0027_txn_keyset.sql is in the chain and sorts after 0025_external_ids.sql",
+  );
+  const statement = target.sql.replace(/--.*$/gm, "");
   assert.equal(
-    /create\s+index\s+concurrently/i.test(target.sql),
+    /create\s+index\s+concurrently/i.test(statement),
     false,
     "the migration runner wraps each file in a transaction, so CONCURRENTLY is not usable",
   );
+  assert.equal(
+    /\b(ofx|qfx|qif|csv|simplefin)\b/i.test(statement),
+    false,
+    "external_source is free text; this file does not name an adapter",
+  );
+  assert.match(statement, /external_source text not null default ''/i);
+  assert.match(statement, /external_id text not null default ''/i);
 
   await db.query("drop schema if exists public cascade");
   await db.query("create schema public");
@@ -39,8 +53,7 @@ async function assertExternalIds(db, files) {
     "create table if not exists _migrations (name text primary key, applied_at timestamptz not null default now())",
   );
 
-  for (const file of files) {
-    if (file.name === TARGET) continue;
+  for (const file of files.slice(0, targetIndex)) {
     await db.applyFile(file.sql);
   }
 
@@ -50,6 +63,9 @@ async function assertExternalIds(db, files) {
 
   await db.applyFile(target.sql);
   await db.applyFile(target.sql);
+  for (const file of files.slice(targetIndex + 1)) {
+    await db.applyFile(file.sql);
+  }
 
   const existing = await db.query(
     "select external_source, external_id from transactions where id = 'before'",
@@ -85,6 +101,7 @@ async function assertExternalIds(db, files) {
   );
   const indexdef = String(index.rows[0]?.indexdef ?? "");
   assert.match(indexdef, /UNIQUE/i);
+  assert.match(indexdef, /user_id,\s*account_id,\s*external_source,\s*external_id/i);
   assert.match(indexdef, /external_id <>/);
 
   await db.query(
