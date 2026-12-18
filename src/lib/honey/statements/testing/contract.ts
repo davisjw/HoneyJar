@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import type { ImportRow, StatementParser } from "./types.ts";
+import type { ImportRow, StatementParser } from "../types.ts";
 
 function assertRow(row: ImportRow): void {
   assert.equal(typeof row.postedOn, "string");
@@ -30,8 +30,13 @@ function assertRow(row: ImportRow): void {
 /**
  * Shared contract for every statement adapter.
  * Fixtures must parse, and 1 MB of random bytes must not throw or take 1 second.
+ *
+ * Test-only. Do not re-export this from a production entrypoint.
  */
-export function assertStatementParserContract(parser: StatementParser, samples: string[] = []): void {
+export function assertStatementParserContract(
+  parser: StatementParser,
+  samples: string[] = [],
+): void {
   assert.equal(typeof parser.id, "string");
   assert.ok(parser.id.length > 0);
   assert.equal(typeof parser.externalSource, "string");
