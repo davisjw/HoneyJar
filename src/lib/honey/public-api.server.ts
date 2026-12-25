@@ -12,7 +12,12 @@ import {
 } from "./calc";
 import { apiDocument, hitLimit, keyExpired } from "./care";
 import { applyAction, loadWorkspace } from "./data.server";
-import { toolsForScope } from "./mcp-tools";
+import {
+  TOOLS,
+  declaredQueryFromArgs,
+  pickDeclaredArguments,
+  toolsForScope,
+} from "./mcp-tools";
 import { pagePersonalTransactions, pagePublicTransactions } from "./public-txn";
 
 const keyHits = new Map<string, number[]>();
@@ -225,17 +230,15 @@ export async function handleMcp(request: Request): Promise<Response> {
       if (name === "add_transaction" && auth.scope !== "write") {
         return json({ jsonrpc: "2.0", id, error: { code: -32001, message: "This key is read-only." } }, 403);
       }
-      const query = new URLSearchParams();
-      for (const key of ["from", "to", "limit", "id"] as const) {
-        const value = args[key];
-        if (value != null && String(value)) query.set(key, String(value));
-      }
+      const tool = TOOLS.find((item) => item.name === name);
+      const declared = tool ? pickDeclaredArguments(tool.inputSchema, args) : {};
+      const query = tool ? declaredQueryFromArgs(tool.inputSchema, args) : new URLSearchParams();
       const headers = new Headers(request.headers);
       headers.delete("content-length");
       const fake = new Request(new URL(`/api/v1/${toolPath(name)}?${query}`, request.url), {
         method: name === "add_transaction" ? "POST" : "GET",
         headers,
-        body: name === "add_transaction" ? JSON.stringify(args) : undefined,
+        body: name === "add_transaction" ? JSON.stringify(declared) : undefined,
       });
       const inner = await handlePublicApi(fake);
       const payload = await inner.json();
