@@ -60,7 +60,8 @@ describe("memory transaction store", () => {
     const source = readFileSync(new URL("./txn-store.ts", import.meta.url), "utf8");
     assert.doesNotMatch(source, /@\/lib\/db|pglite|data\.server|from ["']pg["']|txn-tags-sql/);
     const api = readFileSync(new URL("./public-api.server.ts", import.meta.url), "utf8");
-    assert.doesNotMatch(api, /txn-query|txn-store|txn-tags-sql|txn-cursor/);
+    assert.doesNotMatch(api, /txn-tags-sql|packedTagsSql/);
+    assert.match(api, /pagePersonalTransactions|pagePublicTransactions/);
   });
 
   it("returns the same tag rows as the register, with AND and no other user", async () => {

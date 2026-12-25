@@ -6,7 +6,8 @@ import { decodeTxnCursor } from "./txn-cursor.ts";
  * HTTP handlers and MCP `tools/call` both go through `normalizeTransactionQuery`.
  * A `TransactionStore` evaluates the result. This module imports no database
  * driver. `limit` and `after` are paging controls: they are not part of the
- * filter hash. Tags are a plain list with AND semantics.
+ * filter hash. Tags are a plain list with AND semantics. `tag` is the wire
+ * name; `tags` is accepted as an alias when `tag` is absent.
  *
  * `categoryId: "uncategorized"` means no category (the register's "none").
  * `personId: "household"` means no person. Those words are interpreted by the
@@ -21,7 +22,7 @@ export type TransactionQuery = {
   accountId?: string;
   categoryId?: string;
   personId?: string;
-  /** AND. Already lowercased, sorted, and deduped. Not trimmed. */
+  /** AND. Already lowercased, sorted, and deduped. Inner spaces stay; blank tags drop. */
   tags: string[];
   source?: string;
   /** Inclusive page size, 1–200. Default 50. */
@@ -74,7 +75,8 @@ export const transactionQueryWireSchema = {
       description: 'Person id, or "household" for no person.',
     },
     tag: {
-      description: "Repeatable. Every tag must match (AND). Case-insensitive; not trimmed.",
+      description:
+        "Repeatable. Every tag must match (AND). Case-insensitive. Inner spaces stay. A blank or whitespace-only tag is ignored.",
       anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
     },
     source: { type: "string" },
@@ -127,13 +129,13 @@ export function canonicalTransactionFilters(query: TransactionQuery): string {
   return JSON.stringify(body);
 }
 
-/** Register tag check, AND-ed. An empty tag is not a constraint. The query is not trimmed. */
+/** Register tag check, AND-ed. A blank or whitespace-only tag is not a constraint. Inner spaces stay. */
 export function matchesAllTags(
   storedTags: readonly string[],
   required: readonly string[],
 ): boolean {
   for (const tag of required) {
-    if (!tag) continue;
+    if (!tag.trim()) continue;
     const want = tag.toLowerCase();
     if (!storedTags.some((stored) => stored.toLowerCase() === want)) return false;
   }
@@ -148,7 +150,7 @@ function normalizeTagList(value: readonly string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const tag of value) {
-    if (!tag) continue;
+    if (!tag.trim()) continue;
     const key = tag.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
