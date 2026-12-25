@@ -29,6 +29,7 @@ export type QifFileError = {
 export type QifParseResult = {
   rows: ImportRow[];
   errors: QifFileError[];
+  warnings: string[];
   accountHint?: string;
 };
 
@@ -247,6 +248,9 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
   let include = true;
   let rec = emptyRec(1);
   let lineNo = 0;
+  let readingAccount = false;
+  let accountBlockName = "";
+  const skippedTypes: string[] = [];
   const flush = () => {
     if (hasFields(rec)) held.push({ rec, include });
     rec = emptyRec(lineNo + 1);
@@ -258,8 +262,18 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
     const header = bangHeader(line);
     if (header) {
       flush();
-      if (header.name === "type") include = SUPPORTED.has(typeName(header.value));
-      else if (header.name === "account" || header.name === "option") include = false;
+      if (header.name === "type") {
+        readingAccount = false;
+        include = SUPPORTED.has(typeName(header.value));
+        const rawType = header.value.trim();
+        if (!include && rawType && !skippedTypes.includes(rawType)) skippedTypes.push(rawType);
+      } else if (header.name === "account") {
+        include = false;
+        readingAccount = true;
+      } else if (header.name === "option") {
+        include = false;
+        readingAccount = false;
+      }
       continue;
     }
     if (line.startsWith("^")) {
@@ -269,6 +283,9 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
     if (!rec.startLine) rec.startLine = lineNo;
     const code = line[0] ?? "";
     const value = line.slice(1).trim();
+    if (readingAccount && (code === "N" || code === "n") && value && !accountBlockName) {
+      accountBlockName = value;
+    }
     if (code === "D") {
       rec.dateRaw = value;
       rec.dateLine = lineNo;
@@ -308,16 +325,19 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
           lines: detected.lines,
         },
       ],
+      warnings: [],
     };
   }
 
   const rows: ImportRow[] = [];
   let accountHint: string | undefined;
+  let skippedOpening = false;
 
   for (const item of held) {
     if (!item.include) continue;
     const category = item.rec.category ? readCategory(item.rec.category) : {};
     if (isOpeningBalance(item.rec.payee)) {
+      skippedOpening = true;
       if (category.transferAccount) accountHint = category.transferAccount;
       continue;
     }
@@ -377,7 +397,11 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
     rows.push(row);
   }
 
-  const result: QifParseResult = { rows, errors: [] };
+  if (!accountHint && accountBlockName) accountHint = accountBlockName;
+  const warnings: string[] = [];
+  for (const type of skippedTypes) warnings.push(`skipped !Type:${type}`);
+  if (skippedOpening) warnings.push("Opening Balance skipped");
+  const result: QifParseResult = { rows, errors: [], warnings };
   if (accountHint) result.accountHint = accountHint;
   return result;
 }
@@ -401,5 +425,14 @@ export const qifStatementParser: StatementParser = {
   },
   parse(text, options) {
     return parseQifStatement(text, options);
+  },
+  parseFile(text, options) {
+    const parsed = parseQifFile(text, options);
+    return {
+      rows: parsed.rows,
+      errors: parsed.errors,
+      warnings: parsed.warnings,
+      accountHint: parsed.accountHint,
+    };
   },
 };

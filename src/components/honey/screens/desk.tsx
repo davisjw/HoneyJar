@@ -20,6 +20,8 @@ import {
   rangeFor,
   runReport,
   scheduleD,
+  statementFormatLabel,
+  statementImportLinkLabel,
   taxLines,
   vehicleLine,
   withMileage,
@@ -75,6 +77,7 @@ export function ReportsPage() {
     setMetric(saved.metric);
     setRangeKey(saved.rangeKey);
     setGroupBy(saved.groupBy);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pre-existing hydrate-once behavior
   }, [reportKey]);
   if (!data) return null;
   const chosen = data.reports.find((r) => r.id === active) ?? data.reports[0];
@@ -769,7 +772,7 @@ export function AccountsPage() {
           <h2 className="font-display text-xl">Connect a bank</h2>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-muted">
             <li>Choose the bank and type the balances on the screen right now. This does not sign in.</li>
-            <li>In the bank’s site or app, export transactions as a CSV, OFX, or QFX file.</li>
+            <li>In the bank’s site or app, export transactions as a {statementFormatLabel()} file.</li>
             <li>Import that file on Transactions. Rules categorize the rows they recognize.</li>
           </ol>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -795,7 +798,7 @@ export function AccountsPage() {
           >
             Save connection
           </Button>
-          <a className="ml-3 inline-flex min-h-11 items-center text-sm text-honey-deep" href="/transactions?import=1">Import a CSV or OFX</a>
+          <a className="ml-3 inline-flex min-h-11 items-center text-sm text-honey-deep" href="/transactions?import=1">{statementImportLinkLabel()}</a>
         </Card>
       ) : null}
       {editing ? <AccountEditor account={editing} onClose={() => setEditing(null)} /> : null}

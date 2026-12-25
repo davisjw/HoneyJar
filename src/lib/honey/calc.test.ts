@@ -527,6 +527,7 @@ DATA:OFXSGML
   it("treats an OFX paste as a statement and a CSV as a CSV", () => {
     assert.equal(parseStatement(ofx).length, 2);
     assert.equal(parseStatement("date,amount,merchant\n2026-10-01,-12.40,Blue Bottle").length, 1);
+    assert.equal(parseStatement("!Type:Bank\nD10/31/2026\nT-12.40\nPBlue Bottle\n^\n")[0]?.merchant, "Blue Bottle");
   });
 });
 
