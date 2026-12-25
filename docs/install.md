@@ -45,7 +45,7 @@ Customize picks the model. The default is Grok. The server sends a short brief, 
 | Provider | When it answers | How to set it up |
 | --- | --- | --- |
 | Grok | The server process has `XAI_API_KEY`. A Grok chat login is not that key. | Create a key at [console.x.ai](https://console.x.ai) and put it in the environment of the process that serves the app. `npm run dev` reads the variable from the shell. Docker Compose does not pass it through unless you add `XAI_API_KEY` to the app service. The call is `https://api.x.ai/v1/chat/completions` with model `grok-4.5`. Without the key, Advisor says Grok is not available and you can switch providers. |
-| OpenAI | A key is saved on the household. | Customize, then **OpenAI**, then paste the key and choose a model. The default model is `gpt-4.1-mini`. The key is stored in the database and is not encrypted at rest. It is not shown again. |
+| OpenAI | A key is saved on the household. | Customize, then **OpenAI**, then paste the key and choose a model. The default model is `gpt-4.1-mini`. The key is stored in the database as an `hjs1:` envelope (purpose `openai-key`) and is not shown again. A plaintext value saved earlier still opens until [secret migration](#secret-migration) rewrites it. |
 | Ollama | The HoneyJar process can reach the URL in Customize. The browser does not make this call. | The default is `http://127.0.0.1:11434` and model `llama3.1`. That works for `npm run dev` when Ollama is on the same machine. Inside Docker, `127.0.0.1` is the container, not your computer. Point the URL at the host, or run Ollama where the container can reach it. |
 
 Grok is the one to use when the host already has an xAI key and you do not want to store a model key in the household database. Ollama is the one to use when the brief should not leave your machine. OpenAI is the one to use when you have that key and you accept it sitting in the database.
@@ -63,20 +63,28 @@ npm run db:migrate
 npm run dev
 ```
 
-App and Postgres together. Compose sets `HONEYJAR_ENV` to `production` and will not start without `BETTER_AUTH_SECRET`. It does not ship a development secret.
+App and Postgres together. `compose.yaml` defaults `HONEYJAR_ENV` to `production` when that variable is unset (`${HONEYJAR_ENV:-production}`). `BETTER_AUTH_SECRET` has no default. An unset or empty value stops Compose before the container starts, with this message from the file:
+
+```text
+Set BETTER_AUTH_SECRET in .env next to compose.yaml. Generate one with openssl rand -base64 32. See docs/install.md
+```
+
+There is no built-in development secret. `BETTER_AUTH_URL` defaults to `http://localhost:8080`.
 
 ```bash
 cp .env.example .env
 openssl rand -base64 32
 ```
 
-Paste that value into `BETTER_AUTH_SECRET` in `.env`, then:
+Paste that value into `BETTER_AUTH_SECRET` in `.env`. [`.env.example`](../.env.example) leaves the value empty. Then:
 
 ```bash
 docker compose up --build
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The container applies migrations, then runs the dev server. The published build is served by `npm run preview` on the host, not inside this image. An install that already had its own secret must keep that same value. See [upgrade.md](upgrade.md). Outside Compose, leaving `BETTER_AUTH_SECRET` unset makes the first start generate one and store it in the `honeyjar-auth` volume. Set it yourself if you want to choose the key. Receipts sealed with an older key are rewritten before that older key is dropped. The database port is bound to `127.0.0.1` only. On a remote host, follow [Nginx on a different machine from Docker](#nginx-on-a-different-machine-from-docker) instead of opening port 8080.
+Open [http://localhost:8080](http://localhost:8080). The image runs `node scripts/migrate.mjs`, then `npm run dev`. The published build is served by `npm run preview` on the host, not inside this image. An install that already had its own secret must keep that same value. See [upgrade.md](upgrade.md) and [Secret migration](#secret-migration).
+
+A secret Compose accepts can still fail the app. With the production default, a value shorter than 32 bytes, or `honeyjar-dev-secret-change-me`, makes the process print the message in [Production mode](#production-mode) and exit 1. The database port is bound to `127.0.0.1` only. On a remote host, follow [Nginx on a different machine from Docker](#nginx-on-a-different-machine-from-docker) instead of opening port 8080. Receipt files are the `honeyjar-files` volume at `/app/data/files`. The server key file is the `honeyjar-auth` volume at `/app/data/auth`.
 
 Local Compose changes belong in `compose.override.yaml`, copied from [compose.override.example.yaml](../compose.override.example.yaml). `docker compose up` loads that file when it is present and does not fail when it is absent. It is gitignored, so a pull does not replace it. An `include` cannot do this: Compose stops if an included path is missing, and an include is not allowed to override a service defined in the included file. If you pass `-f` yourself, Compose no longer looks for the override. Add `-f compose.override.yaml` last, and only when the file exists.
 
@@ -99,21 +107,187 @@ npm run preview
 
 ## Production mode
 
-`HONEYJAR_ENV=production` means this install is a real one, on any host. Docker Compose sets that by default. Unset, `development`, and `preview` are not production. `NODE_ENV` does not select it.
+`HONEYJAR_ENV=production` is the only value that selects production mode, on Docker, a long-running Node process, or a serverless host. The value is trimmed. The comparison is case-sensitive.
 
-In production mode the server refuses to start when `BETTER_AUTH_SECRET` is missing, shorter than 32 bytes, or still `honeyjar-dev-secret-change-me`. The process exits on Node. A serverless host answers the first request with 500 and that same text, and does not sign or encrypt with a fallback secret. Generate a secret with:
+| `HONEYJAR_ENV` | Result |
+| --- | --- |
+| Unset, empty, or whitespace | `development`. Production checks are off. |
+| `development` | `development`. Production checks are off. |
+| `preview` | `preview`. Production checks are off. |
+| `production` | Production mode. |
+| Any other value, including `prod` and `Production` | Throws `HoneyJarEnvError` and startup stops. |
+
+`NODE_ENV`, Vite's mode, and `GROK_PROJECT_ID` are not read for this decision. A value such as `prod` produces:
+
+```text
+HONEYJAR_ENV="prod" is not a recognised mode. Use production, development, or preview.
+```
+
+The quotes contain the trimmed value. A value longer than 40 characters is shown as its first 40 characters plus `…`.
+
+When `HONEYJAR_ENV` is unset or blank, and the instance looks deployed, startup logs this once. An owner sees the same sentence in Customize:
+
+```text
+This instance is not in production mode. Set HONEYJAR_ENV=production.
+```
+
+Looks deployed means `GROK_PROJECT_ID` is set, or `DATABASE_URL` is set together with a `BETTER_AUTH_URL` that is not local. Local names are `localhost`, a name ending in `.localhost`, `127.0.0.1`, `::1`, and `0.0.0.0`. A value with no scheme is read as `http://` plus that value. A value that still is not a URL counts as non-local. `development` and `preview` do not show this banner. The warning leaves the process running.
+
+### `BETTER_AUTH_SECRET` in production mode
+
+In production mode the server refuses to start when `BETTER_AUTH_SECRET`, after trim, is missing, empty, or whitespace, shorter than 32 bytes, or exactly `honeyjar-dev-secret-change-me`. A 32-byte secret is accepted. The public development value is reported on its own, including when that string is also shorter than 32 bytes.
+
+On Node the process prints the message to stderr and exits 1. It does not listen. `npm run dev` and `npm run preview` both run this check before they listen. Docker Compose runs `npm run dev` inside the image, so the same exit applies there once Compose has started the container.
+
+A serverless host is one whose environment sets `VERCEL`, `AWS_LAMBDA_FUNCTION_NAME`, `LAMBDA_TASK_ROOT`, or `FUNCTIONS_WORKER_RUNTIME`. There the process stays up. Every request is HTTP 500, `content-type: text/plain; charset=utf-8`, and the body is that same message. The handler is not called. Nothing is signed or encrypted with a fallback secret.
+
+The first line is one of these:
+
+```text
+HoneyJar is in production mode and will not start. BETTER_AUTH_SECRET is not set.
+HoneyJar is in production mode and will not start. BETTER_AUTH_SECRET is still the public development value honeyjar-dev-secret-change-me.
+HoneyJar is in production mode and will not start. BETTER_AUTH_SECRET is shorter than 32 bytes.
+```
+
+The rest of the message is:
+
+```text
+Set BETTER_AUTH_SECRET to a secret only this install knows.
+Generate one with: openssl rand -base64 32
+Put it in the environment, or in .env next to compose.yaml for Docker.
+If this install already had its own secret, keep that same value so sessions and receipt files still decrypt.
+See docs/install.md.
+```
+
+Generate a secret with:
 
 ```bash
 openssl rand -base64 32
 ```
 
-Keep that value. Sessions and receipt files are tied to it. The refusal points back to this page.
+Keep that value. Do not commit it. `.env` is gitignored. [`.env.example`](../.env.example) lists the name and leaves it empty.
 
-Outside production mode, including `npm run dev` with `HONEYJAR_ENV` unset, the server still starts, logs a warning, and uses a development fallback. Do not expose that to anyone else.
+The variable is still required in production mode after the server key file exists. The check reads `BETTER_AUTH_SECRET`. Sessions are then signed with `data/auth/secret` when that file exists and is not `honeyjar-dev-secret-change-me` (`HONEYJAR_AUTH_DIR` overrides the directory). The first start copies a non-default `BETTER_AUTH_SECRET` into that file when the file is missing or holds `honeyjar-dev-secret-change-me`. A different value in the file ends existing sessions. OpenAI envelopes are sealed with `BETTER_AUTH_SECRET`, which can differ from the file after you change the variable. Receipt files are sealed with the file. See [Secret migration](#secret-migration).
+
+Outside production mode, including `npm run dev` with `HONEYJAR_ENV` unset, a missing, empty, short, or development-default secret still lets the process start. It logs one warning. The first line matches the production reasons, with this shape:
+
+```text
+HoneyJar is not in production mode. BETTER_AUTH_SECRET is not set.
+The server is starting with a development fallback. Do not expose that to anyone else.
+Generate a real BETTER_AUTH_SECRET with: openssl rand -base64 32
+Set HONEYJAR_ENV=production once the secret is in place. See docs/install.md.
+```
+
+The second sentence of that first line is one of the three `BETTER_AUTH_SECRET` sentences from the production message. A secret you set, including a short one, is used as given. When the variable is unset or is `honeyjar-dev-secret-change-me`, and `data/auth/secret` is missing or holds that public value, and no rotation is in progress, the first start generates a server key and logs:
+
+```text
+HoneyJar generated a server key. Receipts sealed with the public default move off it before that default is dropped.
+```
+
+That generated key is stored under `data/auth`. Do not expose a development fallback to anyone else.
 
 Put the variables in the host's environment or in `.env` for Compose. Do not commit them. `.env` is gitignored. [`.env.example`](../.env.example) lists the names.
 
 The process has to stay running. A static file host is not enough. `npm run preview` serves the production build on `127.0.0.1:8081` only. That port is fixed. Do not open it on the firewall. Put a reverse proxy on the same machine in front of it.
+
+## Secret migration
+
+An existing install follows [upgrade.md](upgrade.md) before the first production start: set `HONEYJAR_ENV=production` and a real `BETTER_AUTH_SECRET`, and back up the `honeyjar-files` volume and the database.
+
+### OpenAI keys
+
+`npm run secrets:migrate` reads `profiles.openai_key`. A plaintext value is sealed as an `hjs1:` envelope for purpose `openai-key`. An envelope sealed with an older secret is re-wrapped under the current `BETTER_AUTH_SECRET` when that older secret is listed in `HONEYJAR_OLD_SECRETS`. A value already sealed under the current secret is left unchanged. A value that cannot be opened is left as stored. The log line is counts only. It does not include the key.
+
+```bash
+npm run secrets:migrate
+npm run secrets:migrate -- --dry-run
+```
+
+The script flag is `--dry-run`. The `--` is how npm forwards it. A dry run writes nothing and logs `secrets:migrate dry-run examined=N rewritten=N unchanged=N failed=N`. A real run logs `secrets:migrate examined=N rewritten=N unchanged=N failed=N`. The process exits 1 when `failed` is not 0. An unexpected failure prints `secrets:migrate failed` and exits 1. Running it again after a successful rewrite reports `rewritten=0`.
+
+This command uses the database the app uses. `DATABASE_URL` selects Postgres. With `DATABASE_URL` unset it uses the local file at `data/pglite` (`PGLITE_DATA_DIR` overrides that directory). It does not apply the production-mode refusal itself. Run it with the same `BETTER_AUTH_SECRET` the server will use.
+
+In production mode the same rewrite runs at startup, once the secret check has passed:
+
+- `npm run dev`, before the dev server listens
+- `npm run preview`, before the preview server listens
+- a serverless request, after the 500 check and before the handler
+
+Startup does this only when `HONEYJAR_ENV=production`. On success it logs the same `secrets:migrate examined=N rewritten=N unchanged=N failed=N` line. A startup failure logs `secrets:migrate startup failed` and the process keeps serving. The stored value stays. A later attempt can run again.
+
+### Receipt files
+
+`npm run files:rekey` rewrites legacy receipt files, and HJF1 files sealed under an older key, to HJF1 under the current server key. The directory is `HONEYJAR_FILES_DIR`, or `data/files` when that is unset. In Compose that path is the `honeyjar-files` volume mounted at `/app/data/files`.
+
+```bash
+npm run files:rekey
+npm run files:rekey -- --dry-run
+```
+
+`--dry-run` is the only flag. A dry run writes nothing and logs `files:rekey dry-run examined=N rewritten=N unchanged=N failed=N`. A real run logs `files:rekey examined=N rewritten=N unchanged=N failed=N`. The line has no path and no file name. The process exits 1 when `failed` is not 0. Each file is written to a sibling whose name ends in `.rekey-tmp`, then renamed over the original. A crash before the rename leaves the original. Names ending in `.rekey-tmp` are skipped. Run the command again to finish. A second successful run reports `rewritten=0`.
+
+The command loads the server key before it reads files, so production mode applies the refusal above before a rewrite when `BETTER_AUTH_SECRET` is missing, empty, shorter than 32 bytes, or `honeyjar-dev-secret-change-me`. On Node the process exits 1. When `VERCEL`, `AWS_LAMBDA_FUNCTION_NAME`, `LAMBDA_TASK_ROOT`, or `FUNCTIONS_WORKER_RUNTIME` is set, it throws `ProductionSecretError` with that same message instead of exiting. This command does not run at startup. Production startup migrates OpenAI keys only.
+
+The write key is `data/auth/secret`, or the `newSecret` field in `data/auth/rotation.json` while that file exists. Changing `BETTER_AUTH_SECRET` after the secret file exists does not change the key `files:rekey` writes. Read keys are the current server key, the previous key while `rotation.json` exists, then each `HONEYJAR_OLD_SECRETS` entry. A file that is not HJF1 is also tried with `honeyjar-dev-secret-change-me`, even when that value is not listed in `HONEYJAR_OLD_SECRETS`. A file that cannot be opened counts as `failed`. The app's error for that receipt is `That receipt can't be decrypted with the configured keys`.
+
+### `HONEYJAR_OLD_SECRETS`
+
+Previous master secrets, separated by commas. Each entry is trimmed. Empty entries are dropped. A secret that itself contains a comma cannot be listed.
+
+OpenAI decrypt and re-wrap try `BETTER_AUTH_SECRET` first, then each entry. Receipt reads try the server key first, then each entry. `secrets:migrate` and `files:rekey` both use that list to open older material and write it under the current key for that store: `BETTER_AUTH_SECRET` for OpenAI envelopes, `data/auth/secret` for receipt files.
+
+To rotate OpenAI envelopes onto a new secret:
+
+```bash
+export HONEYJAR_OLD_SECRETS="the-previous-secret"
+export BETTER_AUTH_SECRET="$(openssl rand -base64 32)"
+export HONEYJAR_ENV=production
+npm run secrets:migrate
+```
+
+In production mode the next `npm run dev`, `npm run preview`, or serverless request does the same rewrite when you skip the command. After `rewritten=0` on a second run, the new secret opens the envelopes alone. Then unset `HONEYJAR_OLD_SECRETS`.
+
+If the secret changes and the old value is not in `HONEYJAR_OLD_SECRETS`, the advisor does not send the stored value. It says `The stored OpenAI key can't be decrypted. Re-enter your OpenAI key in Customize.`
+
+To bring receipt files onto the current server key, set `HONEYJAR_OLD_SECRETS` to any secret that is not already that server key, then run `npm run files:rekey`. That does not replace `data/auth/secret`. Keep the server key file if existing sessions and HJF1 files sealed with it should keep opening.
+
+Compose does not forward `HONEYJAR_OLD_SECRETS`. The app service already has `HONEYJAR_ENV` and `BETTER_AUTH_SECRET`. Pass the previous secret on the command, or add it to the app environment in `compose.override.yaml`, then:
+
+```bash
+docker compose exec -e HONEYJAR_OLD_SECRETS='the-previous-secret' app npm run secrets:migrate -- --dry-run
+docker compose exec -e HONEYJAR_OLD_SECRETS='the-previous-secret' app npm run files:rekey -- --dry-run
+```
+
+`app` is the service name in `compose.yaml`. Drop `-- --dry-run` for the rewrite. The `-e` flag applies to that command. The running container's startup migration sees `HONEYJAR_OLD_SECRETS` only after the variable is on the app service and the container is recreated. See [upgrade.md](upgrade.md).
+
+## Serverless
+
+The production build serves with the Vercel preset. `vercel.json` sets `installCommand` to `npm install --omit=dev --no-audit --no-fund` and does not set `HONEYJAR_ENV` or `BETTER_AUTH_SECRET`. Set those on the project.
+
+```bash
+openssl rand -base64 32
+```
+
+Project environment:
+
+```text
+HONEYJAR_ENV=production
+BETTER_AUTH_SECRET=paste-the-openssl-value
+BETTER_AUTH_URL=https://books.example.com
+DATABASE_URL=postgres://USER:PASSWORD@HOST/honeyjar?sslmode=require
+```
+
+`BETTER_AUTH_URL` is the origin people type, with no path. `npm run build` applies `migrations/*.sql` when `DATABASE_URL` is set, including on that host's build.
+
+A bad secret on this host is the serverless path in [Production mode](#production-mode): every request returns 500 with the production message when `VERCEL`, `AWS_LAMBDA_FUNCTION_NAME`, `LAMBDA_TASK_ROOT`, or `FUNCTIONS_WORKER_RUNTIME` is set. The check runs on the request.
+
+From a checkout that can reach the same database, with those variables exported:
+
+```bash
+npm run secrets:migrate
+```
+
+Production mode also runs that migration on a request that gets past the secret check. `npm run files:rekey` belongs on the machine that has the receipt files. Receipt bytes are files under `HONEYJAR_FILES_DIR` or `data/files`. A serverless disk does not keep them. On Docker they live in the `honeyjar-files` volume. When `data/auth/secret` is missing, the first start writes `BETTER_AUTH_SECRET` there, so a stable project secret keeps the signing key stable on instances that do not share that file.
 
 ## Reverse proxy
 
@@ -413,7 +587,7 @@ These are optional.
 | Variable or setting     | What it does                                                                 |
 | ----------------------- | ---------------------------------------------------------------------------- |
 | `XAI_API_KEY`           | Lets the Advisor call Grok from the server. The browser never sees this key. |
-| OpenAI key in Customize | Stored on the household profile. The browser is told only that a key is set. |
+| OpenAI key in Customize | Stored on the household profile as an `hjs1:` envelope. The browser is told only that a key is set. [Secret migration](#secret-migration) seals a leftover plaintext value. |
 | Ollama URL in Customize | The HoneyJar server posts the brief and your question to that URL. The address has to be one the server can open; 127.0.0.1 works only when Ollama runs on the same machine. The browser does not call Ollama. |
 
 The advisor receives balances, this month's spending, bills, and goals. Do not turn it on if you do not want those numbers sent to that provider.

@@ -15,20 +15,53 @@
  * Element normalization (trim, collapse whitespace, 32 characters) mirrors
  * `parseTags` for one array element. The 8-tag cap is applied on write. A row
  * not written by `packTags` can disagree past the eighth distinct tag.
+ *
+ * Legacy rows may store `''` or a comma-separated list. Neither is valid
+ * jsonb, and `''::jsonb` errors. The cast runs only after the text is empty
+ * (no tags), or `pg_input_is_valid` says it is jsonb and it is an array.
+ * Anything else is split on commas, which is the `parseTags` fallback, so the
+ * register and this predicate agree. `CASE` does not evaluate the cast branch
+ * unless that guard matches.
  */
 
 const COLUMN_NAME = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/;
 const NORMALIZED_ELEMENT = "left(regexp_replace(btrim(elem.value), '\\s+', ' ', 'g'), 32)";
+
+/** Comma-separated legacy text, as `parseTags` splits it. One jsonb array. */
+function legacyTagArray(column: string): string {
+  return [
+    "(",
+    "  select coalesce(jsonb_agg(to_jsonb(part)), '[]'::jsonb)",
+    `  from unnest(string_to_array(${column}, ',')) as part`,
+    ")",
+  ].join("\n");
+}
+
+/**
+ * Jsonb array of raw tag elements. Valid JSON arrays pass through. `''` and
+ * comma-separated text never reach `::jsonb`.
+ */
+function tagsAsJsonArray(column: string): string {
+  const legacy = legacyTagArray(column);
+  return [
+    "case",
+    `  when ${column} is null or btrim(${column}) = '' then '[]'::jsonb`,
+    `  when left(btrim(${column}), 1) = '[' and pg_input_is_valid(${column}, 'jsonb') then`,
+    "    case",
+    `      when jsonb_typeof(${column}::jsonb) = 'array' then ${column}::jsonb`,
+    `      else ${legacy}`,
+    "    end",
+    `  else ${legacy}`,
+    "end",
+  ].join("\n");
+}
 
 function tagExistsSql(column: string, param: number): string {
   return [
     "exists (",
     "  select 1",
     "  from jsonb_array_elements_text(",
-    "    case",
-    `      when jsonb_typeof(${column}::jsonb) = 'array' then ${column}::jsonb`,
-    "      else '[]'::jsonb",
-    "    end",
+    tagsAsJsonArray(column),
     "  ) as elem(value)",
     `  where ${NORMALIZED_ELEMENT} <> ''`,
     `    and lower(${NORMALIZED_ELEMENT}) = lower($${param})`,
