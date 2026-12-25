@@ -2,19 +2,17 @@ import { parseCsv } from "../calc.ts";
 import type { StatementParser } from "./types.ts";
 
 /**
- * CSV is the fallback, not a format we can recognize. `detect` is always
- * false so a signed format (OFX, later QIF) wins when it matches. The
- * registry calls `parse` only after every other adapter has declined.
+ * Built-in catch-all. The registry always appends this adapter last.
+ * `detect` accepts every file, so a format that declined still parses as CSV.
+ * The object is frozen: callers cannot replace `detect` or turn CSV off.
  */
-export const csvStatementParser: StatementParser = {
+export const csvStatementParser: StatementParser = Object.freeze({
   id: "csv",
   externalSource: "",
-  extensions: [".csv"],
+  extensions: Object.freeze([".csv"]),
   label: "CSV",
-  detect() {
-    return false;
-  },
-  parse(text) {
+  detect: () => true,
+  parse(text: string) {
     return parseCsv(text);
   },
-};
+});

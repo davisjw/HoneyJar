@@ -29,6 +29,7 @@ import {
   otherTransferAccount,
   parseOfx,
   parseQif,
+  parseQifResult,
   parseStatement,
   transferMatches,
   transferOtherMask,
@@ -581,6 +582,11 @@ describe("parseQif", () => {
     const conflict = "!Type:Bank\nD13/01/2026\nT-1.00\nPDay\n^\nD01/13/2026\nT-1.00\nPMonth\n^\n";
     assert.doesNotThrow(() => parseQif(conflict, { today }));
     assert.deepEqual(parseQif(conflict, { today }), []);
+    const rejected = parseQifResult(conflict, { today });
+    assert.equal(rejected.rows.length, 0);
+    assert.equal(rejected.errors.length, 1);
+    assert.deepEqual(rejected.errors[0]?.lines, [2, 6]);
+    assert.match(rejected.errors[0]?.message ?? "", /line 2 and line 6/);
   });
 
   it("turns /Class into a tag and [Account] into a transfer, without creating a category", () => {
@@ -621,6 +627,7 @@ $-40.00
     assert.equal(rows[0]?.memo, "shopping");
     assert.equal(rows[0]?.checkNumber, "1042");
     assert.match(rows[0]?.warnings?.[0] ?? "", /^split detail not imported/);
+    assert.match(rows[0]?.warnings?.[0] ?? "", /5 lines/);
     assert.match(rows[0]?.warnings?.[0] ?? "", /Groceries/);
     assert.equal(rows[0]?.externalId, "");
   });
@@ -638,6 +645,60 @@ $-40.00
     const row = parseQif(bank("Bank", "D01/01/2030\nT-1.00\nPLater"), { today })[0];
     assert.equal(row?.postedOn, "2030-01-01");
     assert.deepEqual(row?.warnings, ["date is more than a year ahead"]);
+  });
+
+  it("flags invalid dates, 3-digit years, and missing amounts per row", () => {
+    const invalid = parseQif(bank("Bank", "D02/30/2026\nT-1.00\nPBadDay"), { today })[0];
+    assert.equal(invalid?.postedOn, "");
+    assert.ok(invalid?.warnings?.includes("invalid date"));
+
+    const three = parseQif(bank("Bank", "D01/02/026\nT-1.00\nPShortYear"), { today })[0];
+    assert.ok(three?.warnings?.includes("3-digit year"));
+
+    const missing = parseQif(bank("Bank", "D01/02/2026\nPNoAmount"), { today })[0];
+    assert.ok(missing?.warnings?.includes("missing amount"));
+
+    const dashes = parseQif(bank("Bank", "D01/02/2026\nT--\nPDashes"), { today })[0];
+    assert.ok(dashes?.warnings?.includes("invalid amount"));
+
+    const emptyT = parseQif(bank("Bank", "D01/02/2026\nT\nPEmpty"), { today })[0];
+    assert.ok(emptyT?.warnings?.includes("missing amount"));
+  });
+
+  it("treats apostrophe years as 20YY and plain /YY as 19YY when any date uses '", () => {
+    const mixed = "!Type:Bank\nD1/2'99\nT-1.00\nPApos\n^\nD1/2/99\nT-1.00\nPPlain\n^\nD1/2/26\nT-1.00\nPAlsoPlain\n^\n";
+    const rows = parseQif(mixed, { today });
+    assert.equal(rows[0]?.postedOn, "2099-01-02");
+    assert.equal(rows[1]?.postedOn, "1999-01-02");
+    assert.equal(rows[2]?.postedOn, "1926-01-02");
+  });
+
+  it("skips Opening Balance and keeps the account name as a hint", () => {
+    const text = "!Type:Bank\nD01/01/2026\nT100.00\nPOpening Balance\nL[Checking]\n^\nD01/02/2026\nT-4.00\nPStore\n^\n";
+    const result = parseQifResult(text, { today });
+    assert.equal(result.accountHint, "Checking");
+    assert.equal(result.rows.length, 1);
+    assert.equal(result.rows[0]?.merchant, "Store");
+  });
+
+  it("reads [Joint/Checking] as a transfer and ignores a second | category", () => {
+    const transfer = parseQif(bank("Bank", "D01/02/2026\nT-4.00\nPMove\nL[Joint/Checking]"), { today })[0];
+    assert.equal(transfer?.transferAccount, "Joint/Checking");
+    assert.equal(transfer?.tags, undefined);
+    assert.equal(transfer?.categoryHint, undefined);
+
+    const piped = parseQif(bank("Bank", "D01/02/2026\nT-4.00\nPMarket\nLFood/Vacation|Misc"), { today })[0];
+    assert.equal(piped?.categoryHint, "Food");
+    assert.deepEqual(piped?.tags, ["Vacation"]);
+    assert.ok(piped?.warnings?.includes("second category ignored"));
+  });
+
+  it("skips !Option and !Account headers before a supported list", () => {
+    const text =
+      "!Option:AutoSwitch\n!Account\nNHousehold\nTBank\n^\n!Type:Bank\nD01/02/2026\nT-4.00\nPStore\n^\n";
+    const rows = parseQif(text, { today });
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.merchant, "Store");
   });
 });
 
