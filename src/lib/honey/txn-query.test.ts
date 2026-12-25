@@ -21,6 +21,8 @@ describe("transaction query spec", () => {
   it("imports no database driver", () => {
     const source = readFileSync(new URL("./txn-query.ts", import.meta.url), "utf8");
     assert.doesNotMatch(source, /@\/lib\/db|pglite|data\.server|from ["']pg["']/);
+    const testSource = readFileSync(new URL("./txn-query.test.ts", import.meta.url), "utf8");
+    assert.doesNotMatch(testSource, /@electric-sql\/pglite|from ["']pg["']|@\/lib\/db|data\.server/);
   });
 
   it("uses one normalizer for HTTP params and MCP arguments", () => {
@@ -142,6 +144,41 @@ describe("transaction query spec", () => {
     both.set("tags", "rent");
     assert.deepEqual(queryOf(normalizeTransactionQuery(both)).tags, ["kids"]);
     assert.deepEqual(queryOf(normalizeTransactionQuery({ tag: " rent " })).tags, [" rent "]);
+  });
+
+  it("keeps source and multi-filter combinations on the same HTTP and MCP query", () => {
+    const http = new URLSearchParams();
+    http.set("from", "2026-02-01");
+    http.set("to", "2026-03-31");
+    http.set("accountId", "checking");
+    http.set("categoryId", "groceries");
+    http.set("personId", "ada");
+    http.append("tag", "Trip");
+    http.append("tag", "kids");
+    http.set("source", " import ");
+    const mcp = {
+      from: "2026-02-01",
+      to: "2026-03-31",
+      accountId: "checking",
+      categoryId: "groceries",
+      personId: "ada",
+      tag: ["kids", "TRIP"],
+      source: "import",
+    };
+    const fromHttp = queryOf(normalizeTransactionQuery(http));
+    const fromMcp = queryOf(normalizeTransactionQuery(mcp));
+    assert.deepEqual(fromHttp, fromMcp);
+    assert.equal(fromHttp.source, "import");
+    assert.equal(
+      canonicalTransactionFilters(fromHttp),
+      '{"accountId":"checking","categoryId":"groceries","from":"2026-02-01","personId":"ada","source":"import","tags":["kids","trip"],"to":"2026-03-31"}',
+    );
+    assert.equal(queryOf(normalizeTransactionQuery({ source: "  " })).source, undefined);
+    assert.deepEqual(normalizeTransactionQuery({ source: 12 }), {
+      ok: false,
+      status: 400,
+      error: "invalid_filter",
+    });
   });
 
   it("publishes a draft 2020-12 wire schema that is not a store", () => {
