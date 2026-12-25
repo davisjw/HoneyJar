@@ -155,26 +155,35 @@ async function mustPage(
   const page =
     ledgerId === HOME
       ? await pagePersonalTransactions(h.sql, USER, params(query))
-      : await pagePublicTransactions(h.sql, USER, params(query), ledgerId);
+      : await pagePublicTransactions(h.sql, USER, params(query), ledgerId, "jars");
   assert.equal(page.ok, true, JSON.stringify(page));
   if (!page.ok) throw new Error("page");
   return page;
 }
 
-function oldPage1(rows: SeedTxn[], from: string, to: string, limit: number): string[] {
-  const toBound = to || "9999-99-99";
-  return rows
-    .filter((row) => (row.ledgerId ?? HOME) === HOME)
-    .filter((row) => (!from || row.postedOn >= from) && row.postedOn <= toBound)
-    .sort((a, b) => {
-      if (a.postedOn !== b.postedOn) return a.postedOn < b.postedOn ? 1 : -1;
-      if ((a.merchant ?? a.id) !== (b.merchant ?? b.id)) {
-        return (a.merchant ?? a.id) < (b.merchant ?? b.id) ? -1 : 1;
-      }
-      return 0;
-    })
-    .slice(0, limit)
-    .map((row) => row.id);
+const TXN_FIELDS = [
+  "id",
+  "accountId",
+  "categoryId",
+  "postedOn",
+  "amountCents",
+  "merchant",
+  "memo",
+  "pending",
+  "taxSchedule",
+  "taxLine",
+  "reviewed",
+  "source",
+  "personId",
+  "tags",
+] as const;
+
+function assertTxnShape(row: Txn) {
+  assert.deepEqual(Object.keys(row).sort(), [...TXN_FIELDS].sort());
+  assert.equal(typeof row.id, "string");
+  assert.equal(typeof row.postedOn, "string");
+  assert.equal(typeof row.amountCents, "number");
+  assert.equal(Array.isArray(row.tags), true);
 }
 
 function assertNoWorkspaceLoad(queries: string[]) {
@@ -257,29 +266,56 @@ function registerSuite(label: string, open: () => Promise<Harness>, skip?: strin
       );
     });
 
-    it("keeps page 1 of from/to/limit the same as the previous in-memory slice", async () => {
+    it("keeps AC8 page-1 shape and date-window filtering under keyset id tie-break", async () => {
+      // F3a order is posted_on DESC, id COLLATE "C" DESC (HJ-030/032/034).
+      // Same-day rows no longer follow merchant order: page 1 -> page 2 must
+      // stay lossless under the keyset cursor. Shape and from/to filtering
+      // stay backwards compatible for existing callers.
       const fixture: SeedTxn[] = [
         { id: "a1", postedOn: "2026-03-05", merchant: "Alpha" },
-        { id: "a2", postedOn: "2026-03-04", merchant: "Bravo" },
+        { id: "tie-a", postedOn: "2026-03-04", merchant: "Zulu" },
+        { id: "tie-b", postedOn: "2026-03-04", merchant: "Alpha" },
         { id: "a3", postedOn: "2026-03-03", merchant: "Charlie" },
-        { id: "a4", postedOn: "2026-03-02", merchant: "Delta" },
         { id: "a5", postedOn: "2026-03-01", merchant: "Echo" },
         { id: "a6", postedOn: "2026-02-01", merchant: "Foxtrot" },
       ];
       for (const row of fixture) await insertTxn(h, row);
 
       const page = await mustPage(h, { from: "2026-03-01", to: "2026-03-04", limit: "2" });
+      assert.deepEqual(Object.keys(page).sort(), ["nextCursor", "ok", "transactions"]);
+      assert.equal(page.transactions.length, 2);
+      for (const row of page.transactions) assertTxnShape(row);
       assert.deepEqual(
         page.transactions.map((row) => row.id),
-        oldPage1(fixture, "2026-03-01", "2026-03-04", 2),
+        ["tie-b", "tie-a"],
       );
-      assert.equal(page.transactions.length, 2);
+      assert.equal(
+        page.transactions.every((row) => row.postedOn >= "2026-03-01" && row.postedOn <= "2026-03-04"),
+        true,
+      );
       assert.ok(page.nextCursor);
 
-      const defaults = await mustPage(h, { from: "2026-03-02", to: "2026-03-05" });
+      const page2 = await mustPage(h, {
+        from: "2026-03-01",
+        to: "2026-03-04",
+        limit: "2",
+        cursor: page.nextCursor ?? "",
+      });
+      assert.deepEqual(
+        page2.transactions.map((row) => row.id),
+        ["a3", "a5"],
+      );
+      assert.equal(page2.nextCursor, null);
+
+      const defaults = await mustPage(h, { from: "2026-03-01", to: "2026-03-05" });
+      assert.equal(defaults.transactions.length, 5);
       assert.deepEqual(
         defaults.transactions.map((row) => row.id),
-        oldPage1(fixture, "2026-03-02", "2026-03-05", 50),
+        ["a1", "tie-b", "tie-a", "a3", "a5"],
+      );
+      assert.equal(
+        defaults.transactions.some((row) => row.id === "a6"),
+        false,
       );
     });
 
@@ -369,7 +405,7 @@ function registerSuite(label: string, open: () => Promise<Harness>, skip?: strin
         ["plain"],
       );
 
-      const jar = await pagePublicTransactions(h.sql, USER, params({ limit: "50" }), SHOP);
+      const jar = await pagePublicTransactions(h.sql, USER, params({ limit: "50" }), SHOP, "jars");
       assert.equal(jar.ok, true);
       if (!jar.ok) return;
       assert.deepEqual(
@@ -377,6 +413,110 @@ function registerSuite(label: string, open: () => Promise<Harness>, skip?: strin
         ["shop-only"],
       );
       assert.equal(jar.nextCursor, null);
+    });
+
+    it("rejects a cursor replayed across jars or endpoints", async () => {
+      await insertTxn(h, {
+        id: "home-p1",
+        postedOn: "2026-06-02",
+        merchant: "HomeNewer",
+      });
+      await insertTxn(h, {
+        id: "home-p2",
+        postedOn: "2026-06-01",
+        merchant: "HomeOlder",
+      });
+      await insertTxn(h, {
+        id: "shop-p1",
+        postedOn: "2026-06-02",
+        ledgerId: SHOP,
+        merchant: "ShopNewer",
+      });
+      await insertTxn(h, {
+        id: "shop-p2",
+        postedOn: "2026-06-01",
+        ledgerId: SHOP,
+        merchant: "ShopOlder",
+      });
+
+      const homeJar = await pagePublicTransactions(
+        h.sql,
+        USER,
+        params({ limit: "1", from: "2026-06-01", to: "2026-06-02" }),
+        HOME,
+        "jars",
+      );
+      assert.equal(homeJar.ok, true);
+      if (!homeJar.ok) return;
+      assert.ok(homeJar.nextCursor);
+
+      const shopJar = await pagePublicTransactions(
+        h.sql,
+        USER,
+        params({ limit: "1", from: "2026-06-01", to: "2026-06-02" }),
+        SHOP,
+        "jars",
+      );
+      assert.equal(shopJar.ok, true);
+      if (!shopJar.ok) return;
+      assert.ok(shopJar.nextCursor);
+
+      const personal = await mustPage(h, { limit: "1", from: "2026-06-01", to: "2026-06-02" });
+      assert.ok(personal.nextCursor);
+
+      const jarAtoB = await pagePublicTransactions(
+        h.sql,
+        USER,
+        params({
+          limit: "1",
+          from: "2026-06-01",
+          to: "2026-06-02",
+          cursor: homeJar.nextCursor ?? "",
+        }),
+        SHOP,
+        "jars",
+      );
+      assert.deepEqual(jarAtoB, { ok: false, status: 400, error: "cursor_mismatch" });
+
+      const jarBtoA = await pagePublicTransactions(
+        h.sql,
+        USER,
+        params({
+          limit: "1",
+          from: "2026-06-01",
+          to: "2026-06-02",
+          cursor: shopJar.nextCursor ?? "",
+        }),
+        HOME,
+        "jars",
+      );
+      assert.deepEqual(jarBtoA, { ok: false, status: 400, error: "cursor_mismatch" });
+
+      const jarToTx = await pagePersonalTransactions(
+        h.sql,
+        USER,
+        params({
+          limit: "1",
+          from: "2026-06-01",
+          to: "2026-06-02",
+          cursor: homeJar.nextCursor ?? "",
+        }),
+      );
+      assert.deepEqual(jarToTx, { ok: false, status: 400, error: "cursor_mismatch" });
+
+      const txToJar = await pagePublicTransactions(
+        h.sql,
+        USER,
+        params({
+          limit: "1",
+          from: "2026-06-01",
+          to: "2026-06-02",
+          cursor: personal.nextCursor ?? "",
+        }),
+        HOME,
+        "jars",
+      );
+      assert.deepEqual(txToJar, { ok: false, status: 400, error: "cursor_mismatch" });
     });
   });
 }

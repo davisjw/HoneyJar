@@ -153,7 +153,7 @@ export async function handlePublicApi(request: Request): Promise<Response> {
           jars.push(base);
           continue;
         }
-        const page = await pagePublicTransactions(sql, userId, url.searchParams, book.id);
+        const page = await pagePublicTransactions(sql, userId, url.searchParams, book.id, "jars");
         if (!page.ok) return json({ error: page.error }, page.status);
         jars.push({
           ...base,

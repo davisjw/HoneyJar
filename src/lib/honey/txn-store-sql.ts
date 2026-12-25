@@ -1,7 +1,6 @@
 import { parseTags } from "./calc.ts";
 import type { Txn } from "./types.ts";
 import { packedTagsSql } from "./txn-tags-sql.ts";
-import type { TransactionQuery } from "./txn-query.ts";
 import type { TransactionPage, TransactionStore } from "./txn-store.ts";
 
 /**
