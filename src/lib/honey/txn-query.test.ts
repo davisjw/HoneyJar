@@ -110,10 +110,11 @@ describe("transaction query spec", () => {
       ["food"],
       ["  trip  "],
       [""],
+      ["   "],
       [],
     ]) {
       const register = required.every((tag) => {
-        if (tag && !stored.some((item) => item.toLowerCase() === tag.toLowerCase())) return false;
+        if (tag.trim() && !stored.some((item) => item.toLowerCase() === tag.toLowerCase())) return false;
         return true;
       });
       assert.equal(matchesAllTags(stored, required), register, JSON.stringify(required));
@@ -121,6 +122,26 @@ describe("transaction query spec", () => {
     assert.equal(hasTag(["Trip"], "  trip  "), true);
     assert.equal(matchesAllTags(["Trip"], ["  trip  "]), false);
     assert.equal(matchesAllTags(["seafood"], ["food"]), false);
+    assert.equal(matchesAllTags(["Trip"], ["   "]), true);
+  });
+
+  it("drops a whitespace-only tag and accepts the declared tags alias", () => {
+    assert.deepEqual(queryOf(normalizeTransactionQuery({ tag: "   " })).tags, []);
+    assert.deepEqual(queryOf(normalizeTransactionQuery(new URLSearchParams("tag=rent"))).tags, [
+      "rent",
+    ]);
+    const blank = new URLSearchParams();
+    blank.set("tag", "  ");
+    assert.deepEqual(queryOf(normalizeTransactionQuery(blank)).tags, []);
+    const alias = new URLSearchParams();
+    alias.set("tags", "rent");
+    assert.deepEqual(queryOf(normalizeTransactionQuery(alias)).tags, ["rent"]);
+    assert.deepEqual(queryOf(normalizeTransactionQuery({ tags: "rent" })).tags, ["rent"]);
+    const both = new URLSearchParams();
+    both.set("tag", "kids");
+    both.set("tags", "rent");
+    assert.deepEqual(queryOf(normalizeTransactionQuery(both)).tags, ["kids"]);
+    assert.deepEqual(queryOf(normalizeTransactionQuery({ tag: " rent " })).tags, [" rent "]);
   });
 
   it("publishes a draft 2020-12 wire schema that is not a store", () => {
