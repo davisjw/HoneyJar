@@ -112,4 +112,33 @@ describe("transaction cursor", () => {
     assert.throws(() => encodeTxnCursor({ postedOn: "2026-02-31", id: "txn-1" }, "{}"));
     assert.throws(() => encodeTxnCursor({ postedOn: "2026-03-04", id: "" }, "{}"));
   });
+
+  it("keeps the cursor opaque: no raw id or cleartext filter values in the token", () => {
+    const txnId = "txn_OPAQUE_LEAK_CHECK_9f3a";
+    const canonical = filters({
+      tag: "SuperSecretTag",
+      accountId: "acct-cleartext-checking",
+      personId: "person-cleartext-ada",
+      source: "import-cleartext",
+      from: "2026-01-01",
+    });
+    const token = encodeTxnCursor({ postedOn: "2026-03-04", id: txnId }, canonical);
+    assert.match(token, /^[A-Za-z0-9_-]+$/);
+    assert.equal(token.includes(txnId), false);
+    assert.equal(token.includes("SuperSecretTag"), false);
+    assert.equal(token.includes("supersecrettag"), false);
+    assert.equal(token.includes("acct-cleartext-checking"), false);
+    assert.equal(token.includes("person-cleartext-ada"), false);
+    assert.equal(token.includes("import-cleartext"), false);
+    assert.equal(token.includes("2026-01-01"), false);
+    const decoded = Buffer.from(token, "base64url").toString("utf8");
+    assert.equal(decoded.includes("SuperSecretTag"), false);
+    assert.equal(decoded.includes("acct-cleartext-checking"), false);
+    assert.equal(decoded.includes("person-cleartext-ada"), false);
+    assert.equal(decoded.includes("import-cleartext"), false);
+    const payload = JSON.parse(decoded) as { p: string; i: string; f: string };
+    assert.equal(payload.i, txnId);
+    assert.equal(payload.f, hashCanonicalFilters(canonical));
+    assert.equal(canonical.includes(payload.f), false);
+  });
 });

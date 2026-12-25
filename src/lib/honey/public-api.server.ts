@@ -18,7 +18,8 @@ import {
   pickDeclaredArguments,
   toolsForScope,
 } from "./mcp-tools";
-import { pagePersonalTransactions, pagePublicTransactions } from "./public-txn";
+import { listPublicJars } from "./public-jars";
+import { pagePersonalTransactions } from "./public-txn";
 
 const keyHits = new Map<string, number[]>();
 
@@ -76,6 +77,11 @@ export async function handlePublicApi(request: Request): Promise<Response> {
       const page = await pagePersonalTransactions(sql, userId, url.searchParams);
       if (!page.ok) return json({ error: page.error }, page.status);
       return json({ transactions: page.transactions, nextCursor: page.nextCursor });
+    }
+    if (request.method === "GET" && path === "/jars") {
+      const listed = await listPublicJars(sql, userId, url.searchParams);
+      if (!listed.ok) return json({ error: listed.error }, listed.status);
+      return json({ jars: listed.jars });
     }
     const ws = await loadWorkspace(userId);
     if (request.method === "GET" && (path === "" || path === "/")) {
@@ -140,34 +146,6 @@ export async function handlePublicApi(request: Request): Promise<Response> {
     }
     if (request.method === "GET" && path === "/utilities") {
       return json({ meters: ws.meters, columns: ws.columns, readings: ws.readings });
-    }
-    if (request.method === "GET" && path === "/jars") {
-      const id = url.searchParams.get("id") ?? "";
-      const jars = [];
-      for (const book of ws.ledgers) {
-        const base = {
-          id: book.id,
-          name: book.name,
-          kind: book.kind,
-          taxForm: book.taxForm,
-          activity: book.activity,
-          archived: book.archived,
-          accounts: book.accounts,
-        };
-        if (!id || book.id !== id) {
-          jars.push(base);
-          continue;
-        }
-        const page = await pagePublicTransactions(sql, userId, url.searchParams, book.id, "jars");
-        if (!page.ok) return json({ error: page.error }, page.status);
-        jars.push({
-          ...base,
-          bills: book.bills,
-          transactions: page.transactions,
-          nextCursor: page.nextCursor,
-        });
-      }
-      return json({ jars });
     }
     if (request.method === "POST" && path === "/transactions") {
       if (auth.scope !== "write") return json({ error: "This key is read-only." }, 403);
