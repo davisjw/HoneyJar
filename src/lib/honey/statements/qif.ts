@@ -157,18 +157,23 @@ function plusOneYear(iso: string): string {
   return `${String((year ?? 0) + 1).padStart(4, "0")}-${String(month ?? 1).padStart(2, "0")}-${String(day ?? 1).padStart(2, "0")}`;
 }
 
-function fileOrder(dates: { date: RawDate; line: number }[]): {
+function fileOrder(dates: { date: RawDate; line: number; year: number }[]): {
   order: "mdy" | "dmy" | "conflict";
   lines?: [number, number];
 } {
   let dayFirstLine = 0;
   let monthFirstLine = 0;
   for (const item of dates) {
-    if (item.date.a > 12 && !dayFirstLine) dayFirstLine = item.line;
-    if (item.date.b > 12 && !monthFirstLine) monthFirstLine = item.line;
+    const monthDay = toIso(item.year, item.date.a, item.date.b) !== null;
+    const dayMonth = toIso(item.year, item.date.b, item.date.a) !== null;
+    if (dayMonth && !monthDay && !dayFirstLine) dayFirstLine = item.line;
+    if (monthDay && !dayMonth && !monthFirstLine) monthFirstLine = item.line;
   }
   if (dayFirstLine && monthFirstLine) {
-    return { order: "conflict", lines: [dayFirstLine, monthFirstLine] };
+    return {
+      order: "conflict",
+      lines: [Math.min(dayFirstLine, monthFirstLine), Math.max(dayFirstLine, monthFirstLine)],
+    };
   }
   if (dayFirstLine) return { order: "dmy" };
   return { order: "mdy" };
@@ -285,7 +290,12 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
   const dated = held
     .filter((item) => item.include && item.rec.date)
     .map((item) => ({ date: item.rec.date!, line: item.rec.dateLine || item.rec.startLine }));
-  const detected = fileOrder(dated);
+  const fileHasApostrophe = dated.some((item) => item.date.apostrophe);
+  const ordered = dated.flatMap((item) => {
+    const year = expandYear(item.date.yearText, item.date.apostrophe, today, fileHasApostrophe);
+    return year == null ? [] : [{ ...item, year }];
+  });
+  const detected = fileOrder(ordered);
   const order = options?.dateOrder ?? detected.order;
   if (!options?.dateOrder && detected.order === "conflict" && detected.lines) {
     const [first, second] = detected.lines;
@@ -301,7 +311,6 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
     };
   }
 
-  const fileHasApostrophe = dated.some((item) => item.date.apostrophe);
   const rows: ImportRow[] = [];
   let accountHint: string | undefined;
 

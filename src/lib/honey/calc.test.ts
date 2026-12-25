@@ -587,6 +587,35 @@ describe("parseQif", () => {
     assert.equal(rejected.errors.length, 1);
     assert.deepEqual(rejected.errors[0]?.lines, [2, 6]);
     assert.match(rejected.errors[0]?.message ?? "", /line 2 and line 6/);
+    const reversed = "!Type:Bank\nD01/13/2026\nT-1.00\nPMonth\n^\nD13/01/2026\nT-1.00\nPDay\n^\n";
+    assert.deepEqual(parseQifResult(reversed, { today }).errors[0]?.lines, [2, 6]);
+  });
+
+  it("does not treat impossible dates as date-order evidence", () => {
+    const mixed =
+      "!Type:Bank\nD13/01/2026\nT-1.00\nPFirst\n^\nD02/30/2026\nT-2.00\nPBad\n^\nD14/01/2026\nT-3.00\nPThird\n^\n";
+    const mixedResult = parseQifResult(mixed, { today });
+    assert.equal(mixedResult.errors.length, 0);
+    assert.equal(mixedResult.rows.length, 3);
+    assert.equal(mixedResult.rows[0]?.postedOn, "2026-01-13");
+    assert.equal(mixedResult.rows[1]?.postedOn, "");
+    assert.ok(mixedResult.rows[1]?.warnings?.includes("invalid date"));
+    assert.equal(mixedResult.rows[2]?.postedOn, "2026-01-14");
+
+    const bothBad = parseQifResult(bank("Bank", "D13/13/2026\nT-1.00\nPNeither"), { today });
+    assert.equal(bothBad.errors.length, 0);
+    assert.equal(bothBad.rows.length, 1);
+    assert.equal(bothBad.rows[0]?.postedOn, "");
+    assert.ok(bothBad.rows[0]?.warnings?.includes("invalid date"));
+
+    const monthThenBad =
+      "!Type:Bank\nD01/13/2026\nT-1.00\nPMonth\n^\nD13/13/2026\nT-2.00\nPBad\n^\n";
+    const monthResult = parseQifResult(monthThenBad, { today });
+    assert.equal(monthResult.errors.length, 0);
+    assert.equal(monthResult.rows.length, 2);
+    assert.equal(monthResult.rows[0]?.postedOn, "2026-01-13");
+    assert.equal(monthResult.rows[1]?.postedOn, "");
+    assert.ok(monthResult.rows[1]?.warnings?.includes("invalid date"));
   });
 
   it("turns /Class into a tag and [Account] into a transfer, without creating a category", () => {
