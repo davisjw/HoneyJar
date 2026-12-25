@@ -1,5 +1,6 @@
 export { csvStatementParser } from "./csv.ts";
 export { ofxStatementParser, parseOfxStatement } from "./ofx.ts";
+export { parseQifFile, parseQifStatement, qifStatementParser } from "./qif.ts";
 export {
   detectStatementParser,
   parseRegisteredStatement,
