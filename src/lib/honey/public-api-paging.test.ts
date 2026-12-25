@@ -537,7 +537,8 @@ describe("HTTP transaction paging", () => {
     assert.match(helper, /sqlTransactionStore/);
     assert.doesNotMatch(helper, /loadWorkspace|data\.server/);
     const mcp = readFileSync(new URL("./mcp-tools.ts", import.meta.url), "utf8");
-    assert.doesNotMatch(mcp, /pagePersonalTransactions|sqlTransactionStore|nextCursor/);
+    assert.doesNotMatch(mcp, /pagePersonalTransactions|sqlTransactionStore/);
+    assert.match(mcp, /transactionQueryWireSchema/);
   });
 
   registerSuite("on PGLite", openPglite);
