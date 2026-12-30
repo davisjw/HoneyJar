@@ -1,5 +1,6 @@
 import { csvStatementParser } from "./csv.ts";
 import { ofxStatementParser } from "./ofx.ts";
+import { qifStatementParser } from "./qif.ts";
 import type { ImportRow, StatementParseOptions, StatementParser } from "./types.ts";
 
 const CSV_ID = csvStatementParser.id;
@@ -8,9 +9,12 @@ const CSV_ID = csvStatementParser.id;
  * Adapters tried before CSV, in registration order. CSV is not stored here.
  * `statementParsers` appends the frozen CSV adapter last, and parse uses the
  * first `detect` hit. CSV's catch-all makes that hit total.
+ *
+ * QIF is registered first so a leading `!Type:` stays more specific than an
+ * OFX header, then disabled until HJ-025 turns paste and upload on together.
  */
-const registered: StatementParser[] = [ofxStatementParser];
-const disabled = new Set<string>();
+const registered: StatementParser[] = [qifStatementParser, ofxStatementParser];
+const disabled = new Set<string>([qifStatementParser.id]);
 
 /** Active adapters. CSV is built in, always enabled, and always last. */
 export function statementParsers(): readonly StatementParser[] {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseCsv, parseOfx, parseStatement } from "../calc.ts";
+import { parseCsv, parseOfx, parseQif, parseStatement } from "../calc.ts";
 import { csvStatementParser } from "./csv.ts";
 import { ofxStatementParser } from "./ofx.ts";
+import { qifStatementParser } from "./qif.ts";
 import {
   detectStatementParser,
   parseRegisteredStatement,
@@ -27,6 +28,7 @@ DATA:OFXSGML
 </OFX>`;
 
 const csv = "date,amount,merchant\n2026-10-01,-12.40,Blue Bottle";
+const qif = "!Type:Bank\nD10/31/2026\nT-12.40\nPBlue Bottle\n^\n";
 
 const declining: StatementParser = {
   id: "declining",
@@ -43,7 +45,6 @@ describe("statement parser registry", () => {
       statementParsers().map((parser) => parser.id),
       ["ofx", "csv"],
     );
-    assert.equal(statementParsers()[0], ofxStatementParser);
     assert.equal(statementParsers().at(-1), csvStatementParser);
     assert.equal(ofxStatementParser.externalSource, "ofx");
     assert.deepEqual(ofxStatementParser.extensions, [".ofx", ".qfx"]);
@@ -109,10 +110,7 @@ describe("statement parser registry", () => {
     assert.equal(detectStatementParser(ofx), ofxStatementParser);
     assert.equal(detectStatementParser("<ofx></ofx>").id, "ofx");
     assert.equal(detectStatementParser(csv), csvStatementParser);
-    assert.equal(
-      detectStatementParser("!Type:Bank\nD10/31/2026\nT-12.40\nPBlue Bottle\n^\n").id,
-      "csv",
-    );
+    assert.equal(detectStatementParser(qif).id, "csv");
     assert.equal(detectStatementParser("").id, "csv");
   });
 
@@ -120,7 +118,6 @@ describe("statement parser registry", () => {
     assert.deepEqual(parseStatement(ofx), parseOfx(ofx));
     assert.deepEqual(parseStatement(csv), parseCsv(csv));
     assert.deepEqual(parseRegisteredStatement(csv), parseCsv(csv));
-    const qif = "!Type:Bank\nD10/31/2026\nT-12.40\nPBlue Bottle\n^\n";
     assert.deepEqual(parseStatement(qif), parseCsv(qif));
     assert.equal(detectStatementParser(qif).id, "csv");
   });
@@ -141,5 +138,20 @@ describe("statement parser registry", () => {
   it("passes the adapter contract for OFX and CSV", () => {
     assertStatementParserContract(ofxStatementParser, [ofx]);
     assertStatementParserContract(csvStatementParser, [csv]);
+  });
+});
+
+describe("QIF adapter", () => {
+  it("stays gated out of paste dispatch until HJ-025", () => {
+    assert.equal(statementParsers().some((parser) => parser.id === "qif"), false);
+    assert.deepEqual(parseStatement(qif), parseCsv(qif));
+    assert.equal(parseQif(qif)[0]?.merchant, "Blue Bottle");
+    assert.equal(qifStatementParser.parse(qif)[0]?.merchant, "Blue Bottle");
+    assert.equal(qifStatementParser.externalSource, "");
+    assert.deepEqual(qifStatementParser.extensions, [".qif"]);
+  });
+
+  it("passes the adapter contract for QIF", () => {
+    assertStatementParserContract(qifStatementParser, [qif]);
   });
 });
