@@ -50,13 +50,13 @@ npm run dev
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). Choose **Need an account**. The password has to be at least 8 characters. Leave `DATABASE_URL` unset for this first run. That is the local setup: one machine, books in `data/pglite`. Stopping the process does not delete the books. Deleting that directory does. The same steps, including Windows, are under [Local setup](docs/install.md#local-setup).
 
-App and Postgres together:
+App and Postgres together. Compose sets `HONEYJAR_ENV` to `production` and will not start without `BETTER_AUTH_SECRET`. It does not generate one for you.
 
 ```bash
-docker compose up --build
+cp .env.example .env
 ```
 
-Open [http://localhost:8080](http://localhost:8080). The Compose file binds the app to localhost. Leave `BETTER_AUTH_SECRET` unset and the app generates one on first start. The database password in that file is `honeyjar`.
+Put the output of `openssl rand -base64 32` in `BETTER_AUTH_SECRET` in `.env`, then run `docker compose up --build`. Open [http://localhost:8080](http://localhost:8080). The Compose file binds the app to localhost. An install that already had a secret must keep that same value. See [docs/upgrade.md](docs/upgrade.md). The database password in the Compose file is `honeyjar`.
 
 Advisor is on the household menu after you sign in. Grok answers only when the server has `XAI_API_KEY`. OpenAI and a local Ollama are the other two. What gets sent, and how to turn each one on, is in [Install](docs/install.md#advisor).
 
