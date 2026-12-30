@@ -31,6 +31,24 @@ Money math lives in `src/lib/honey/calc.ts` so the UI, the API, and the advisor 
 
 `@tanstack/react-start` must stay on 1.168.60 or newer.
 
+## Production mode and secrets
+
+`HONEYJAR_ENV` is the only mode switch (`honeyJarMode` in `src/lib/env.server.ts`). `production` is production mode. Unset or blank is `development`. `preview` is its own mode. `NODE_ENV`, Vite's mode, and `GROK_PROJECT_ID` do not select it. Any other value throws `HoneyJarEnvError`.
+
+In production mode, `enforceProductionSecret` (`src/lib/honey/production-secret.server.ts`) refuses a `BETTER_AUTH_SECRET` that is missing, shorter than 32 bytes, or `honeyjar-dev-secret-change-me`. On Node the process prints the message and exits. On a serverless host (`VERCEL`, `AWS_LAMBDA_FUNCTION_NAME`, `LAMBDA_TASK_ROOT`, or `FUNCTIONS_WORKER_RUNTIME`) `server/middleware/00-production-secret.ts` returns 500 with that text and does not call the handler. Outside production mode a missing, short, or development-default secret logs one warning and the process still starts. Sessions and new receipt files still go through `ensureAuthSecretSync`, described below. A new OpenAI key goes through `secretForFiles`: an unset `BETTER_AUTH_SECRET` seals it with `honeyjar-dev-secret-change-me`, and a value that is set is used as given, including a short or development-default one.
+
+`compose.yaml` defaults `HONEYJAR_ENV` to `production` and has no default for `BETTER_AUTH_SECRET`. Compose stops before the container starts when that variable is empty.
+
+`ensureAuthSecretSync` (`src/lib/honey/auth-secret.server.ts`) owns the signing key. If `data/auth/secret` exists and is not the public development string, that file signs sessions and seals new receipts, and a different `BETTER_AUTH_SECRET` does not replace it. A real `BETTER_AUTH_SECRET` is copied into the file when the file is missing or still holds the public string. If there is no usable file and the variable is unset or is that public string, the first start generates a random key, records a rotation off the public default, and `resumeAuthSecret` rewrites those receipts before the default is dropped. `HONEYJAR_AUTH_DIR` overrides the directory.
+
+Receipt bytes live under `data/files` (`HONEYJAR_FILES_DIR`). New files are HJF1: the magic `HJF1`, a one-byte key id, then AES-256-GCM. The file key comes from the secret box, purpose `files` (`deriveFileKey` in `src/lib/honey/secret-box.server.ts`). Legacy files, sealed with `sha256("honeyjar-files:" + secret)`, still open. `npm run files:rekey` rewrites them onto the current server key. It does not run at startup. The log line is counts only.
+
+The secret box seals a UTF-8 string as `hjs1:` plus JSON `{v, kid, iv, tag, ct}`. HKDF-SHA256 derives a 32-byte AES-256-GCM key per purpose. Purposes in this tree are `files` and `openai-key`. `HONEYJAR_OLD_SECRETS` is a comma-separated list of previous master secrets. Entries are trimmed and empty ones are dropped. A secret that contains a comma cannot be listed. Decrypt and re-wrap try the current secret, then each entry.
+
+`profiles.openai_key` is sealed on write (`nextOpenAiKey` in `src/lib/honey/openai-key.ts`) with `secretForFiles()`, so the envelope key is `BETTER_AUTH_SECRET` when that variable is set. That can differ from `data/auth/secret`. `askAdvisor` opens the envelope only for the OpenAI call. A value that cannot be opened is not sent. The error is `The stored OpenAI key can't be decrypted. Re-enter your OpenAI key in Customize.` `npm run secrets:migrate` seals leftover plaintext and re-wraps envelopes. The same migration runs at startup when `HONEYJAR_ENV=production` (`migrateOpenAiKeysOnStartup`). A failure logs `secrets:migrate startup failed` and does not stop the process. Both commands take `--dry-run`, log counts only, and exit 1 when `failed` is not zero.
+
+When `HONEYJAR_ENV` is unset and the instance looks deployed (`GROK_PROJECT_ID` is set, or `DATABASE_URL` is set together with a non-local `BETTER_AUTH_URL`), Customize shows owners `This instance is not in production mode. Set HONEYJAR_ENV=production.` The same sentence is logged once. It does not stop startup.
+
 ## Routes
 
 Signed-in screens sit under `src/routes/_app/`. The shell in `src/components/honey/shell.tsx` groups them:
@@ -140,7 +158,7 @@ sequenceDiagram
 - Otherwise one active `book_access` row must name you as `editor`, `viewer`, or `advisor`. Anything else throws.
 - Seeds run only when you are the owner. Opening a shared book never writes the Calder sample into it.
 
-The OpenAI key is stripped on the way out. The client sees `openaiKeySet`, not the key. API keys come back as id, name, and prefix.
+The OpenAI key is stripped on the way out. The client sees `openaiKeySet`, not the key. The column holds an `hjs1:` envelope, or a leftover plaintext value until `secrets:migrate` seals it. API keys come back as id, name, and prefix.
 
 ### Write path
 
@@ -412,7 +430,7 @@ MCP methods are `initialize`, `tools/list`, and `tools/call`. The tools are the 
 `advisorBrief` reduces the household to a few lines: net worth, account balances, this month’s spending, upcoming bills, goals, filing status. The system prompt tells the model not to invent numbers and not to act as a broker or a preparer.
 
 - **Grok** uses `XAI_API_KEY` on the server and `grok-4.5`.
-- **OpenAI** uses the key stored on the profile. The profile sent to the client only has `openaiKeySet`, not the key.
+- **OpenAI** uses the key stored on the profile. `profile.update` seals a new value as an `hjs1:` envelope before it is written. The profile sent to the client only has `openaiKeySet`, not the key. Legacy plaintext still opens. An envelope that cannot be decrypted is not sent.
 - **Ollama** is called from the server. `askAdvisor` posts the brief and the question to the household’s Ollama URL. The browser does not call Ollama. The address has to be one the HoneyJar server can open. `127.0.0.1` works only when Ollama is on that same machine.
 
 The last few turns are stored in `ai_messages`.

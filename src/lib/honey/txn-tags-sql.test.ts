@@ -38,6 +38,11 @@ describe("packed tag SQL predicate", () => {
         ["r3", "[]"],
         ["r4", '["  Trip  "]'],
         ["r5", packTags(["Blue  jar", "Rent"])],
+        ["r6", ""],
+        ["r7", "Rent,Kids"],
+        ["r8", "[not-json"],
+        ["r9", "  Trip , kids "],
+        ["r10", "Blue  jar,Rent"],
       ] as const;
       for (const [id, tags] of rows) {
         await db.query("insert into sample (id, tags) values ($1, $2)", [id, tags]);
@@ -52,7 +57,12 @@ describe("packed tag SQL predicate", () => {
         ["blue jar"],
         ["rent", "blue jar"],
         [""],
+        ["rent"],
+        ["kids", "rent"],
+        ["[not-json"],
       ];
+      await assert.rejects(db.query("select ''::jsonb"));
+      await assert.rejects(db.query("select 'Rent,Kids'::jsonb"));
       for (const tags of queries) {
         const { sql, params } = packedTagsSql(tags);
         const found = await db.query<{ id: string }>(
@@ -61,7 +71,8 @@ describe("packed tag SQL predicate", () => {
         );
         const expected = rows
           .filter(([, packed]) => matchesAllTags(parseTags(packed), tags))
-          .map(([id]) => id);
+          .map(([id]) => id)
+          .sort();
         assert.deepEqual(
           found.rows.map((row) => row.id),
           expected,
