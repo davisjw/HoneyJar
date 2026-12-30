@@ -14,6 +14,7 @@ export type ImportDraft = {
   categoryId: string;
   personId: string;
   tags: string;
+  warnings: string[];
   status: "waiting" | "imported" | "ignored";
   note: string;
   matches: Txn[];
@@ -41,6 +42,8 @@ export function ImportReview({
   categories,
   people,
   currency,
+  warnings = [],
+  accountHint = "",
   onChange,
   onMatches,
   onClose,
@@ -50,6 +53,8 @@ export function ImportReview({
   categories: Category[];
   people: Person[];
   currency: string;
+  warnings?: string[];
+  accountHint?: string;
   onChange: (next: ImportDraft[]) => void;
   onMatches: (matches: { key: string; txns: Txn[] }[]) => void;
   onClose: () => void;
@@ -148,6 +153,14 @@ export function ImportReview({
         </div>
       </div>
       {error ? <p className="mt-2 text-sm text-clay">{error}</p> : null}
+      {warnings.length ? (
+        <ul className="mt-3 space-y-1 text-sm text-muted">
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      ) : null}
+      {accountHint ? <p className="mt-2 text-sm text-muted">Account hint: {accountHint}</p> : null}
       <div className="mt-4 space-y-3">
         {drafts.map((row) => {
           const locked = row.status !== "waiting";
@@ -201,6 +214,13 @@ export function ImportReview({
                   <input className={fieldClass} disabled={locked} value={row.tags} placeholder="comma separated" onChange={(e) => onChange(patchDraft(drafts, row.key, { tags: e.target.value }))} />
                 </label>
               </div>
+              {row.warnings.length ? (
+                <ul className="mt-2 space-y-1 text-xs text-clay">
+                  {row.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              ) : null}
               {(() => {
                 const text = `${row.merchant} ${row.memo}`;
                 const mask = transferOtherMask(text);

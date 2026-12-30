@@ -12,8 +12,10 @@ import {
   money,
   monthLabel,
   otherTransferAccount,
-  parseStatement,
   parseTags,
+  statementAccept,
+  statementFormatLabel,
+  statementImportReview,
   periodOf,
   planModel,
   prettyDate,
@@ -162,6 +164,12 @@ export function TransactionsPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [drafts, setDrafts] = useState<ImportDraft[] | null>(null);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [accountHint, setAccountHint] = useState("");
+  const formatLabel = statementFormatLabel();
+  const fileAccept = statementAccept();
+  const preview = csv.trim() ? statementImportReview(csv) : null;
   const openedTxn = useRef("");
   useEffect(() => {
     setWho(personFilter);
@@ -253,6 +261,8 @@ export function TransactionsPage() {
           categories={data.categories}
           people={data.people}
           currency={data.profile.currency}
+          warnings={importWarnings}
+          accountHint={accountHint}
           onChange={setDrafts}
           onMatches={(matches) => {
             setDrafts((current) =>
@@ -263,7 +273,11 @@ export function TransactionsPage() {
               }) ?? current,
             );
           }}
-          onClose={() => setDrafts(null)}
+          onClose={() => {
+            setDrafts(null);
+            setImportWarnings([]);
+            setAccountHint("");
+          }}
         />
       ) : null}
       <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
@@ -392,7 +406,14 @@ export function TransactionsPage() {
           }}
         />
       ) : null}
-      <Modal open={importOpen} title="Import a bank file" onClose={() => setImportOpen(false)}>
+      <Modal
+        open={importOpen}
+        title="Import a bank file"
+        onClose={() => {
+          setImportOpen(false);
+          setImportErrors([]);
+        }}
+      >
         <Field label="Account">
           <select className={fieldClass} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             <option value="">Choose</option>
@@ -401,21 +422,62 @@ export function TransactionsPage() {
             ))}
           </select>
         </Field>
-        <Field label="CSV, OFX, or QFX">
-          <textarea className={`${fieldClass} min-h-32 py-2`} value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"date,amount,merchant,memo\n2026-10-01,-12.40,Blue Bottle,coffee"} />
+        <Field label={formatLabel}>
+          <textarea
+            className={`${fieldClass} min-h-32 py-2`}
+            value={csv}
+            onChange={(e) => {
+              setCsv(e.target.value);
+              setImportErrors([]);
+            }}
+            placeholder={"date,amount,merchant,memo\n2026-10-01,-12.40,Blue Bottle,coffee"}
+          />
         </Field>
         <input
           type="file"
-          accept=".csv,.ofx,.qfx,text/csv,application/x-ofx,application/vnd.intu.qfx"
+          accept={fileAccept}
           onChange={async (e) => {
             const file = e.target.files?.[0];
-            if (file) setCsv(await file.text());
+            if (!file) return;
+            setCsv(await file.text());
+            setImportErrors([]);
           }}
         />
+        {preview?.errors.length ? (
+          <ul className="space-y-1 text-sm text-clay">
+            {preview.errors.map((error) => (
+              <li key={`${error.code}-${error.message}`}>{error.message}</li>
+            ))}
+          </ul>
+        ) : null}
+        {importErrors.length && !preview?.errors.length ? (
+          <ul className="space-y-1 text-sm text-clay">
+            {importErrors.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        ) : null}
+        {preview?.warnings.length ? (
+          <ul className="space-y-1 text-sm text-muted">
+            {preview.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        ) : null}
+        {preview?.accountHint ? (
+          <p className="text-sm text-muted">Account hint: {preview.accountHint}</p>
+        ) : null}
         <Button
           onClick={() => {
-            const parsed = parseStatement(csv);
-            if (!accountId || !parsed.length || !data) return;
+            const parsed = statementImportReview(csv);
+            if (parsed.errors.length) {
+              setImportErrors(parsed.errors.map((error) => error.message));
+              return;
+            }
+            if (!accountId || !parsed.canReview || !data) {
+              if (csv.trim() && !parsed.rows.length) setImportErrors(["No transactions found in this file."]);
+              return;
+            }
             const suggest = (merchant: string, memo: string) => {
               if (transferOtherMask(`${merchant} ${memo}`) && otherTransferAccount(`${merchant} ${memo}`, accountId, data.accounts)) {
                 const transfer = data.categories.find((category) => !category.archived && category.flow === "transfer");
@@ -423,8 +485,11 @@ export function TransactionsPage() {
               }
               return matchCategory(merchant, memo, data.rules, data.categories) ?? "";
             };
+            setImportWarnings(parsed.warnings);
+            setAccountHint(parsed.accountHint ?? "");
+            setImportErrors([]);
             setDrafts(
-              parsed.map((row, index) => ({
+              parsed.rows.map((row, index) => ({
                 key: `${index}-${row.postedOn}-${row.amountCents}`,
                 postedOn: row.postedOn,
                 amount: centsToInput(row.amountCents),
@@ -434,6 +499,7 @@ export function TransactionsPage() {
                 categoryId: suggest(row.merchant, row.memo),
                 personId: "",
                 tags: "",
+                warnings: row.warnings ?? [],
                 status: "waiting",
                 note: "",
                 matches: [],
@@ -443,7 +509,7 @@ export function TransactionsPage() {
             setImportOpen(false);
           }}
         >
-          Review {parseStatement(csv).length || ""}
+          Review {preview?.errors.length ? "" : preview?.rows.length || ""}
         </Button>
       </Modal>
     </div>

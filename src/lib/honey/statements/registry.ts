@@ -1,9 +1,21 @@
 import { csvStatementParser } from "./csv.ts";
 import { ofxStatementParser } from "./ofx.ts";
 import { qifStatementParser } from "./qif.ts";
-import type { ImportRow, StatementParseOptions, StatementParser } from "./types.ts";
+import type {
+  StatementFileParse,
+  StatementParseOptions,
+  StatementParseResult,
+  StatementParser,
+} from "./types.ts";
 
 const CSV_ID = csvStatementParser.id;
+
+/** MIME types the file picker already offered, keyed by adapter extension. */
+const MIME_FOR_EXTENSION: Record<string, readonly string[]> = {
+  ".csv": ["text/csv"],
+  ".ofx": ["application/x-ofx"],
+  ".qfx": ["application/vnd.intu.qfx"],
+};
 
 /**
  * Adapters tried before CSV, in registration order. CSV is not stored here.
@@ -11,10 +23,10 @@ const CSV_ID = csvStatementParser.id;
  * first `detect` hit. CSV's catch-all makes that hit total.
  *
  * QIF is registered first so a leading `!Type:` stays more specific than an
- * OFX header, then disabled until HJ-025 turns paste and upload on together.
+ * OFX header. HJ-025 turns paste and upload on together.
  */
 const registered: StatementParser[] = [qifStatementParser, ofxStatementParser];
-const disabled = new Set<string>([qifStatementParser.id]);
+const disabled = new Set<string>();
 
 /** Active adapters. CSV is built in, always enabled, and always last. */
 export function statementParsers(): readonly StatementParser[] {
@@ -75,6 +87,97 @@ export function detectStatementParser(text: string): StatementParser {
 export function parseRegisteredStatement(
   text: string,
   options?: StatementParseOptions,
-): ImportRow[] {
+): ReturnType<StatementParser["parse"]> {
   return detectStatementParser(text).parse(text, options);
+}
+
+function wrapParse(parser: StatementParser, text: string, options?: StatementParseOptions): StatementFileParse {
+  if (parser.parseFile) return parser.parseFile(text, options);
+  return { rows: parser.parse(text, options), errors: [], warnings: [] };
+}
+
+/**
+ * Full registry parse for import review: rows, file errors, file warnings,
+ * per-row flags, and the account hint.
+ */
+export function parseRegisteredStatementFile(
+  text: string,
+  options?: StatementParseOptions,
+): StatementParseResult {
+  const parser = detectStatementParser(text);
+  const parsed = wrapParse(parser, text, options);
+  const result: StatementParseResult = {
+    parserId: parser.id,
+    rows: parsed.rows,
+    errors: parsed.errors,
+    warnings: parsed.warnings,
+  };
+  if (parsed.accountHint) result.accountHint = parsed.accountHint;
+  return result;
+}
+
+/** CSV first, then the other enabled adapters. */
+function displayParsers(): StatementParser[] {
+  const parsers = statementParsers();
+  return [...parsers.filter((parser) => parser.id === CSV_ID), ...parsers.filter((parser) => parser.id !== CSV_ID)];
+}
+
+function csvFirst(values: string[]): string[] {
+  const csv = values.filter((value) => value === "CSV" || value === ".csv");
+  const rest = values.filter((value) => value !== "CSV" && value !== ".csv").sort((a, b) => a.localeCompare(b));
+  return [...csv, ...rest];
+}
+
+function uniquePush(list: string[], value: string): void {
+  if (value && !list.includes(value)) list.push(value);
+}
+
+/** File-picker extensions from every enabled adapter, CSV first. */
+export function statementExtensions(): string[] {
+  const extensions: string[] = [];
+  for (const parser of displayParsers()) {
+    for (const extension of parser.extensions) uniquePush(extensions, extension.toLowerCase());
+  }
+  return csvFirst(extensions);
+}
+
+/**
+ * `accept` attribute for the statement file input, derived from the registry.
+ * Known MIME types stay on the list so the previous CSV/OFX/QFX picker still matches.
+ */
+export function statementAccept(): string {
+  const parts = statementExtensions();
+  for (const extension of parts) {
+    for (const mime of MIME_FOR_EXTENSION[extension] ?? []) uniquePush(parts, mime);
+  }
+  return parts.join(",");
+}
+
+/**
+ * Human-readable format names from enabled adapters.
+ * `OFX/QFX` expands to `OFX` and `QFX`. CSV stays first.
+ */
+export function statementFormatNames(): string[] {
+  const names: string[] = [];
+  for (const parser of displayParsers()) {
+    for (const part of parser.label.split("/")) uniquePush(names, part.trim());
+  }
+  return csvFirst(names);
+}
+
+function joinOr(names: string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return names[0]!;
+  if (names.length === 2) return `${names[0]} or ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, or ${names.at(-1)}`;
+}
+
+/** Label such as `CSV, OFX, QFX, or QIF`, derived from enabled adapters. */
+export function statementFormatLabel(): string {
+  return joinOr(statementFormatNames());
+}
+
+/** Accounts-page link copy, derived from the same format label. */
+export function statementImportLinkLabel(): string {
+  return `Import a ${statementFormatLabel()}`;
 }
