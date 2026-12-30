@@ -25,6 +25,8 @@ Stable anchors: link or grep `<a id="…">` to read one section. Anchor ids neve
   - [`f6`](#f6): F6 — Multi-year forecast with life events and scenario compare
   - [`f7`](#f7): F7 — Per-property Schedule E pack (depreciation, capital improvements, export)
   - [`f8`](#f8): F8 — Opt-in price feed + daily valuation series (real time-weighted return)
+  - [`f9`](#f9): F9 — Shopping list with price comparison and transaction links (Proposed, awaiting Jeremy's approval)
+  - [`f10`](#f10): F10 — Native AI service integrations and MCP compatibility (Proposed, awaiting Jeremy's approval)
 - [`risks`](#risks): 6. Risks
 - [`out-of-scope`](#out-of-scope): 7. Out of scope for this PRD
 - [`open-questions`](#open-questions): 8. Open questions
@@ -1200,3 +1202,139 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
   - QIF sources (§8.1).
 - External: SimpleFIN protocol page read Oct 31, 2026. Vercel Cron plan limits were not checked (**UNVERIFIED**).
 - **IRS:** The depreciation percentages in F7 are from memory. They must be verified against the current IRS Pub 946 and Pub 527 before F7 ships.
+
+---
+
+<a id="f9"></a>
+## F9 — Shopping list with price comparison and transaction links
+
+**Status: Proposed, awaiting Jeremy's approval.** Planning only (proposed Dec 30, 2026). Nothing here changes approved requirements, phases or statuses. Proposed placement: F9.1 after P1; it needs no job runner.
+
+**Goal.** One household shopping list for incidental and recurring items, showing where each item costs least using only prices with a recorded source, and linking purchases to transactions without counting spending twice.
+
+**Codebase facts (`main` @ `77b9d6c`).**
+- No shopping-list feature exists. "Shopping" appears only as a category and merchant rules (`src/lib/honey/seed.ts:63`, `src/lib/honey/calc.ts:79-81`).
+- Bills carry `cadence` and `next_due` (`migrations/0002_honey.sql:102-121`); `bill_payments.transaction_id` links a payment to a transaction (`migrations/0002_honey.sql:124-133`). Cadences: weekly, biweekly, monthly, quarterly, yearly (`src/lib/honey/calc.ts:233-239`).
+- No transaction-split feature (QIF split detail is not imported, `src/lib/honey/statements/types.ts:11`) and no refund concept; a refund is an ordinary positive transaction.
+- No background job runner in code (`docs/PRD.md` §3.1 is design only).
+- The advisor supports Grok, OpenAI and Ollama only (`src/lib/honey/types.ts:3`).
+- The existing contact lookup fetches result pages with redirects followed and no private-address check (`src/lib/honey/lookup.ts:119-124`); it is not reused.
+
+**External facts (checked Dec 30, 2026).**
+- Google Custom Search JSON API is closed to new customers and ends for existing customers on Jan 1, 2027 (https://developers.google.com/custom-search/v1/overview).
+- Bing Search APIs were retired Aug 11, 2025 (https://learn.microsoft.com/en-us/lifecycle/announcements/bing-search-api-retirement).
+- SearXNG returns JSON only when `json` is enabled in `search.formats`, and upstream engines may block it (https://docs.searxng.org/dev/search_api.html, https://docs.searxng.org/admin/searx.limiter.html).
+- Brave Search API: $5 per 1,000 requests, $5 free monthly credits (https://api-dashboard.search.brave.com/app/documentation/pricing).
+- Kroger Products API returns store prices with `filter.locationId` (https://developer.kroger.com/api-products/api/product-api-public), but its acceptable-use policy prohibits "Comparing products/prices among other retailers" (https://developer.kroger.com/documentation/public/getting-started/acceptable-use).
+- Amazon Creators API requires Associates enrollment and at least 10 qualifying sales in the past 30 days (https://affiliate-program.amazon.com/creatorsapi/docs/en-us/introduction).
+- No sanctioned price API was found for Food Lion or Costco. Walmart in-store prices through its Affiliate API are unconfirmed.
+
+**Requirements.**
+1. Lists and items: name, quantity, unit, note, preferred store, category, status.
+2. Recurring items: cadence, next due date, optional reference link to an existing bill. A shopping item is never a bill and never enters cash-flow projections.
+3. Due recurring items are added when the list is opened (computed on read). No background job is needed. Push or email reminders wait for the P2 job runner.
+4. Each price observation stores source type (`retailer_api`, `web_result`, `receipt`, `transaction`, `manual`), source URL, checked-at time, store and location, price, pack size and unit, unit price, shipping, tax status and membership requirement.
+5. An AI output is never stored or shown as a found price. AI may normalize names, match products or extract a price from a fetched page; an extracted price keeps the page URL and is labeled "read from page by AI, unverified" until confirmed. A price with no fetched source is discarded.
+6. Best-price ranking compares the same unit basis, includes shipping, flags unknown tax or membership cost, and marks observations older than the stale age (default 7 days) as stale.
+7. Price sources are pluggable adapters (§1.2 item 6). Search adapters: self-hosted SearXNG, Brave Search API, or provider web search via F10. Google Custom Search and Bing Search APIs are not offered.
+8. Retailer adapters follow retailer terms. Kroger prices are shown for Kroger only and excluded from cross-retailer ranking unless Kroger permits comparison (open decision).
+9. Transaction links join one item purchase to one transaction with an allocated amount. Partial purchases, several items on one transaction (allocations never exceed the transaction amount), split trips (one item across transactions) and refunds (reduce net paid) are supported. Links never create, edit or duplicate transactions, and spending totals never add linked amounts.
+10. Link suggestions are proposals until a person confirms (§1.2 item 3).
+11. Opt-in and off by default; external price lookup is a separate switch. Search queries contain only item text and an optional ZIP or store name, never financial data.
+12. Every fetched URL passes a safety check: http/https only, private, loopback, link-local and metadata addresses rejected after DNS resolution, redirects re-checked, size and time limits. Web and model output is untrusted data, rendered as text.
+
+**In scope:** lists, recurring items, manual and household-recorded prices, provenance labels, opt-in lookup adapters, transaction links.
+**Out of scope:** ordering or checkout, scraping against retailer terms, ledger split accounting, push/email reminders before the job runner, guaranteed live local prices for stores without a sanctioned source.
+
+**Acceptance criteria.**
+1. Disabled by default: no Shopping nav item, and the egress test records zero requests to price or search hosts.
+2. Items can be created, edited, checked off and deleted.
+3. A biweekly item due Dec 30 shows as due, and next due Jan 13, when the list is opened with no background process.
+4. Linking an item to a bill changes neither the bill nor cash flow.
+5. Every displayed price shows source type, link, checked-at time, store/location, pack size, unit price, shipping, tax status and membership; missing values show "unknown".
+6. A model-stated price without a fetched source is neither saved nor displayed.
+7. An AI-extracted price from a fetched page is labeled unverified until confirmed.
+8. Ranking excludes stale or non-comparable observations and includes shipping.
+9. Allocations on one transaction that exceed its amount are rejected.
+10. One item linked to two transactions shows the sum of allocations.
+11. A linked refund reduces net paid; spending reports are identical before and after any link or unlink.
+12. Link suggestions are saved only after confirmation.
+13. Outbound search requests contain only item text and optional ZIP/store.
+14. URLs resolving to private, loopback, link-local or metadata addresses, directly or by redirect, are refused with no request sent.
+15. Instruction-like text in a fetched page is displayed as text and changes no behavior.
+16. A stub price-source adapter works end to end without core changes.
+17. Migrations apply on Postgres and PGLite.
+
+**Slices.** F9.1: lists, recurring on-open rollover, manual and household-recorded prices, transaction links. F9.2: opt-in lookup (SearXNG or Brave), URL safety, provenance labels, AI help via F10. F9.3: retailer adapters, MCP read tools for lists, scheduled refresh (needs the P2 job runner).
+
+**Testing requirements.** Unit tests for cadence, unit price, allocation limits and the provenance filter; integration tests for link scenarios and rollover; egress tests; SSRF, redirect, injection and escaping tests; new test files added to the `test:app` list (`package.json:24`).
+
+**Deployment / infrastructure needs.** Additive migrations (next free number at implementation; `0026` stays reserved for F1). Optional self-hosted SearXNG with JSON enabled, or a Brave key sealed in the secret box. Egress only to chosen hosts. `docs/connectors.md` section per external source when shipped.
+
+<a id="f10"></a>
+## F10 — Native AI service integrations and MCP compatibility
+
+**Status: Proposed, awaiting Jeremy's approval.** Planning only (proposed Dec 30, 2026). Nothing here changes approved requirements, phases or statuses. Proposed placement: after P1; no job runner needed. F9.2 depends on the F10 provider interface.
+
+**Goal.** One pluggable AI provider interface for the advisor and shopping; add Anthropic Claude, Google Gemini and OpenWebUI beside Grok, OpenAI and Ollama; make HoneyJar's MCP usable by agents of each service, with limits documented.
+
+**Codebase facts (`main` @ `77b9d6c`).**
+- Advisor providers are `grok`, `openai`, `ollama` (`src/lib/honey/types.ts:3`, `src/lib/honey/data.server.ts:57`). Calls are plain chat completions without tools (`src/lib/honey/fns.ts:84-153`, `src/lib/honey/openai-key.ts:52-60`).
+- Grok uses server env `XAI_API_KEY` (`src/lib/honey/fns.ts:123`). The OpenAI key is sealed with the secret box, purposes `files` and `openai-key` only (`src/lib/honey/secret-box.server.ts:70`).
+- MCP: `POST /api/mcp` only (`src/routes/api/mcp.ts:8-14`), JSON-RPC, protocol `2025-03-26`, `Authorization: Bearer hj_…` (`src/lib/honey/public-api.server.ts:33-50`, `:198-215`). No OAuth. Read/write key scopes (`migrations/0028_api_key_scope.sql:1`, `src/lib/honey/mcp-tools.ts:42-46`). `docs/api.md:83`: a client that can only send a URL cannot authenticate.
+
+**External facts (checked Dec 30, 2026).** All four hosted APIs support tool calling and structured output; Ollama supports both locally, but Ollama cloud lacks structured outputs. Built-in web search: xAI $5/1k calls, OpenAI $10/1k calls, Anthropic $10/1k searches, Gemini 5,000 free queries/month then $14/1k. OpenWebUI offers an OpenAI-compatible API with bearer API keys.
+
+**Requirements.**
+1. `AiProvider` interface and registry (§1.2 item 6) with adapters grok, openai, anthropic, gemini, ollama, openwebui, and capability flags for tools, structured output and web search.
+2. Existing Grok, OpenAI and Ollama advisor behavior is unchanged.
+3. Separate advisor and shopping provider settings.
+4. Per-household Anthropic, Gemini and OpenWebUI keys sealed with the secret box under new purposes; keys never returned to the browser.
+5. OpenWebUI connects to `/api/chat/completions` with a bearer key; Ollama keeps `/api/chat`. Local URLs are allowed by an explicit operator setting.
+6. Providers without structured output use prompt-and-validate; invalid output is rejected.
+7. Timeout, auth, rate-limit and invalid-output failures show specific messages; no silent provider switch.
+8. Per-household daily request caps and optional monthly caps, stored in the database.
+9. Customize shows what each provider receives before it is enabled.
+10. MCP compatibility is documented per client; read-only keys are recommended for AI agents.
+
+**MCP compatibility (checked Dec 30, 2026).**
+
+| Client | Kind | Finding | Source |
+|---|---|---|---|
+| Claude custom connectors | Consumer app | Sign-in by OAuth, API key (Bearer or custom header) or none; connects from Anthropic's cloud, public HTTPS on port 443; Free plan limited to one connector | https://support.anthropic.com/en/articles/11175166-getting-started-with-custom-integrations-using-remote-mcp |
+| Claude API MCP connector | API (beta) | Streamable HTTP and SSE, `authorization_token` | https://platform.claude.com/docs/en/agents-and-tools/mcp-connector |
+| ChatGPT custom MCP | Consumer app | Streamable HTTP, public HTTPS or Secure MCP Tunnel; documented auth is OAuth 2.1; static-key support unconfirmed; help page lists Business and Enterprise/Edu, Plus/Pro unconfirmed | https://developers.openai.com/apps-sdk/build/auth, https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta |
+| Gemini API | API | Remote MCP, Streamable HTTP only, custom `headers` | https://ai.google.dev/gemini-api/docs/function-calling |
+| Gemini app | Consumer app | Unconfirmed | — |
+| Grok custom MCP connector | Consumer app | Public internet or tunnel; auth method unconfirmed | https://x.ai/docs/grok/connectors |
+| xAI API remote MCP | API | Streaming HTTP and SSE; `authorization` or `headers` | https://docs.x.ai/developers/tools/remote-mcp |
+| OpenWebUI | Self-hosted | Streamable HTTP; None, Bearer, OAuth modes | https://docs.openwebui.com/features/tools/mcp |
+| Ollama | Local runtime | No MCP client found (unconfirmed) | — |
+
+**Acceptance criteria.**
+1. A stub provider serves the advisor end to end without core changes.
+2. Grok, OpenAI and Ollama advisor requests match pre-change behavior.
+3. Claude and Gemini adapters answer against mocked APIs with the same brief.
+4. OpenWebUI adapter posts to `<base>/api/chat/completions` with the bearer key.
+5. Advisor and shopping providers can differ independently.
+6. Provider keys are stored as `hjs1:` envelopes with their own purpose; cross-purpose opening fails.
+7. Keys never appear in responses, logs or errors.
+8. Timeout, 401, 429 and invalid output each give their own message and no provider switch.
+9. A request over the daily cap is refused before any outbound call.
+10. Invalid structured output is rejected, not stored.
+11. Customize shows the data disclosure before a provider is enabled.
+12. MCP `initialize`, `tools/list` and `tools/call` work over POST with a bearer key; no key gives 401; a read key cannot call `add_transaction`.
+13. ChatGPT: add the MCP URL, record whether a bearer key is accepted; pass = tools listed, or documented "needs OAuth".
+14. Claude connector: API key (Bearer), read-only key; tools listed, `upcoming_bills` works, `add_transaction` absent.
+15. Claude API MCP connector with `authorization_token` returns a tool result.
+16. Gemini API remote MCP with Authorization header returns `list_accounts`; Gemini app recorded as unconfirmed.
+17. xAI API remote MCP with `authorization` returns `spending_summary`; grok.com connector result recorded.
+18. OpenWebUI MCP with Bearer auth connects and `list_jars` works; Ollama recorded N/A.
+
+**Slices.** F10.1: interface and registry wrapping existing providers. F10.2: Claude, Gemini, OpenWebUI adapters, encrypted keys, caps, disclosures. F10.3: MCP compatibility docs, conformance fixes, client tests; OAuth only if approved.
+
+**Testing requirements.** Provider contract suite with mocked HTTP; golden tests for existing providers; secret-box purpose and redaction tests; cap tests; MCP conformance tests; manual client matrix (criteria 13–18); egress tests.
+
+**Deployment / infrastructure needs.** Additive migration for profile and usage columns. Egress to `api.anthropic.com` and `generativelanguage.googleapis.com` plus existing provider hosts. MCP clients hosted by vendors need HoneyJar reachable over public HTTPS (Claude: port 443). Docs updates in `docs/connectors.md` and `docs/api.md`.
+
+**Open decisions for Jeremy.** Shopping search backend; handling stores without reliable local prices; Kroger API use given its comparison restriction; phase placement; Grok key storage; MCP OAuth; default MCP key scope for AI agents.
