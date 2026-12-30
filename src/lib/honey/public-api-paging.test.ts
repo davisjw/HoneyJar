@@ -526,10 +526,12 @@ describe("HTTP transaction paging", () => {
     const api = readFileSync(new URL("./public-api.server.ts", import.meta.url), "utf8");
     const helper = readFileSync(new URL("./public-txn.ts", import.meta.url), "utf8");
     const txAt = api.indexOf('path === "/transactions"');
+    const jarsAt = api.indexOf('path === "/jars"');
     const loadAt = api.indexOf("loadWorkspace(userId)");
     assert.ok(txAt >= 0 && loadAt > txAt);
+    assert.ok(jarsAt >= 0 && loadAt > jarsAt);
     assert.match(api, /pagePersonalTransactions/);
-    assert.match(api, /pagePublicTransactions/);
+    assert.match(api, /listPublicJars/);
     assert.match(api, /nextCursor/);
     assert.doesNotMatch(api, /Math\.min\(200, Number\(url\.searchParams\.get\("limit"/);
     assert.doesNotMatch(api, /select \* from transactions|from transactions/i);
