@@ -1,11 +1,13 @@
 /**
  * MCP tool list returned by `tools/list` (and `initialize`).
  *
- * `inputSchema` describes the arguments each tool accepts today (HJ-033).
- * Paging and tag filters are not added here. HJ-036 should extend
- * `list_transactions` and `list_jars` from `transactionQueryWireSchema`
- * in `txn-query.ts` and parse arguments with `normalizeTransactionQuery`.
+ * `inputSchema` describes the arguments each tool accepts (HJ-033 / HJ-036).
+ * `list_transactions` and `list_jars` publish the HJ-048 paging and filter
+ * fields from `transactionQueryWireSchema`. `tools/call` forwards only the
+ * keys declared on that schema.
  */
+
+import { transactionQueryWireSchema } from "./txn-query.ts";
 
 export type McpTool = {
   name: string;
@@ -30,19 +32,60 @@ function objectSchema(
 
 const noArgs = objectSchema("This tool takes no arguments.", {});
 
-const dateRange = {
-  from: { type: "string", description: "Inclusive start date, YYYY-MM-DD." },
-  to: { type: "string", description: "Inclusive end date, YYYY-MM-DD." },
-  limit: {
-    type: "integer",
-    description: "How many rows to return. Defaults to 50. The server caps this at 200.",
-  },
-};
+const txnQueryProperties = { ...transactionQueryWireSchema.properties };
 
 export const WRITE_TOOLS = new Set(["add_transaction"]);
 
 export function toolsForScope(scope: "read" | "write"): McpTool[] {
   return scope === "write" ? TOOLS : TOOLS.filter((tool) => !WRITE_TOOLS.has(tool.name));
+}
+
+export function declaredArgumentKeys(schema: Record<string, unknown>): string[] {
+  const properties = schema.properties;
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) return [];
+  return Object.keys(properties as Record<string, unknown>);
+}
+
+/** Keep only keys declared on the tool `inputSchema`. Undeclared keys are dropped. */
+export function pickDeclaredArguments(
+  schema: Record<string, unknown>,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const picked: Record<string, unknown> = {};
+  if (!args || typeof args !== "object" || Array.isArray(args)) return picked;
+  for (const key of declaredArgumentKeys(schema)) {
+    if (!Object.prototype.hasOwnProperty.call(args, key)) continue;
+    const value = args[key];
+    if (value === undefined) continue;
+    picked[key] = value;
+  }
+  return picked;
+}
+
+/**
+ * Turn declared MCP arguments into HTTP query params.
+ * Repeatable `tag` accepts a string or an array of strings.
+ */
+export function declaredQueryFromArgs(
+  schema: Record<string, unknown>,
+  args: Record<string, unknown>,
+): URLSearchParams {
+  const query = new URLSearchParams();
+  const picked = pickDeclaredArguments(schema, args);
+  for (const [key, value] of Object.entries(picked)) {
+    if (value == null) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item == null) continue;
+        query.append(key, String(item));
+      }
+      continue;
+    }
+    const text = String(value);
+    if (!text) continue;
+    query.set(key, text);
+  }
+  return query;
 }
 
 export const TOOLS: McpTool[] = [
@@ -54,8 +97,12 @@ export const TOOLS: McpTool[] = [
   { name: "list_accounts", description: "Balances for every account.", inputSchema: noArgs },
   {
     name: "list_transactions",
-    description: "Recent transactions. Optional from, to, limit.",
-    inputSchema: objectSchema("Recent transactions.", dateRange),
+    description:
+      "Transactions, newest first. Optional from, to, limit, cursor, accountId, categoryId, personId, tag, and source. The response includes nextCursor.",
+    inputSchema: objectSchema(
+      "A page of transactions. Repeat tag to require every listed tag.",
+      txnQueryProperties,
+    ),
   },
   {
     name: "upcoming_bills",
@@ -84,13 +131,13 @@ export const TOOLS: McpTool[] = [
   {
     name: "list_jars",
     description:
-      "Personal, business, and property jars. Pass id, from, to, and limit for one jar's transactions.",
+      "Personal, business, and property jars. Pass id for one jar's transactions, with optional from, to, limit, cursor, accountId, categoryId, personId, tag, and source. The jar page includes nextCursor.",
     inputSchema: objectSchema("One jar, or every jar when id is omitted.", {
       id: {
         type: "string",
         description: "Jar id. Omit it to list jars without their transactions.",
       },
-      ...dateRange,
+      ...txnQueryProperties,
     }),
   },
   {
