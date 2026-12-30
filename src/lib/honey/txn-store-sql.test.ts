@@ -707,7 +707,8 @@ describe("sql transaction store", () => {
       /loadWorkspace|data\.server|public-api|mcp-tools|handlePublicApi|handleMcp/,
     );
     const api = readFileSync(new URL("./public-api.server.ts", import.meta.url), "utf8");
-    assert.doesNotMatch(api, /txn-store-sql|sqlTransactionStore/);
+    assert.match(api, /pagePersonalTransactions/);
+    assert.doesNotMatch(api, /from transactions|select \* from transactions/i);
     const mcp = readFileSync(new URL("./mcp-tools.ts", import.meta.url), "utf8");
     assert.doesNotMatch(mcp, /txn-store-sql|sqlTransactionStore/);
     const route = readFileSync(new URL("../../routes/api/v1/$.ts", import.meta.url), "utf8");
