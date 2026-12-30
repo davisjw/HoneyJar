@@ -6,6 +6,9 @@ import { readReceipt, removeReceipt, removeUserFiles, writeReceipt } from "./fil
 import { parseTiers, starterColumns, templateUnit, DAYS_FORMULA, USAGE_FORMULA, duplicateColumnName, rewriteColumnName } from "./utility";
 import { clearHousehold, ensureJars, ensureLeaseInvoices, ensureSampleBusiness, ensureSampleInvestments, ensureSamplePeople, ensureSampleSale, ensureSampleTags, ensureSampleUtilities, seedBlank, seedHousehold, seedPersonalCategories, seedStarter } from "./seed";
 import { recordAudit } from "./care.server";
+import { shouldShowProductionBanner } from "./instance-mode";
+import { nextOpenAiKey } from "./openai-key";
+import { env, honeyJarMode } from "../env.server";
 import { personEmail } from "./person";
 import type {
   AccessRow,
@@ -323,6 +326,15 @@ export async function readWorkspace(
     keys: keys.map(mapKey),
     messages: messages.map(mapMessage).reverse(),
     txnHasMore,
+    instance: {
+      mode: honeyJarMode(),
+      banner: shouldShowProductionBanner({
+        honeyjarEnv: env("HONEYJAR_ENV"),
+        grokProjectId: env("GROK_PROJECT_ID"),
+        databaseUrl: env("DATABASE_URL"),
+        betterAuthUrl: env("BETTER_AUTH_URL"),
+      }),
+    },
   };
 }
 
@@ -983,7 +995,7 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
       const filing = p.filingStatus && FILING.has(p.filingStatus) ? p.filingStatus : String(row.filing_status);
       const ai = p.aiProvider && AI.has(p.aiProvider) ? p.aiProvider : String(row.ai_provider);
       const mode = p.deductionMode && ["auto", "standard", "itemized"].includes(p.deductionMode) ? p.deductionMode : String(row.deduction_mode);
-      const openai = p.openaiKey === undefined ? String(row.openai_key ?? "") : str(p.openaiKey, 300);
+      const openai = nextOpenAiKey(String(row.openai_key ?? ""), p.openaiKey);
       await sql`
         update profiles set
           display_name = ${str(p.displayName ?? row.display_name, 80) || "My household"},
