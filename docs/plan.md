@@ -112,7 +112,7 @@ Vercel is in scope only where the process can live without a writable disk. `dat
 
 ### 1. Docs that are already wrong
 
-`docs/features.md` still says the register shows the first 200 matches. `docs/api.md` still says there is no paging past `limit`, no webhook, and no person or tag filter. Refresh both against the code before writing the new behavior, and again when items 2 and 3 land. Outdated docs are how the last audit went wrong.
+`docs/features.md` matches the register: the list starts with 200 matches in about the last 24 months, Show more reveals another 200, and Load earlier fetches the previous window. `docs/api.md` still says there is no paging past `limit`, no webhook, and no person or tag filter. Refresh that page against the code before writing the new behavior, and again when items 2 and 3 land. Outdated docs are how the last audit went wrong.
 
 ### 2. QIF import and FITID
 
@@ -173,7 +173,7 @@ Sign the raw body with HMAC-SHA256 and the household's webhook secret. Send `X-H
 
 Opt-in, off by default. The household turns it on per bank connection, not per click at a bank's site inside HoneyJar.
 
-SimpleFIN Bridge gives one access URL for the connection. That URL lists every account the bank returned. "Per account" means mapping each of those accounts onto one HoneyJar account. Store the access URL encrypted, the same way a receipt is sealed, not in plaintext next to the OpenAI key. The OpenAI key in Customize is still plaintext (`docs/install.md`). Encrypt that in the same change.
+SimpleFIN Bridge gives one access URL for the connection. That URL lists every account the bank returned. "Per account" means mapping each of those accounts onto one HoneyJar account. Store the access URL as a secret-box envelope, the same kind of `hjs1:` value the OpenAI key already uses, with its own purpose. Keep it out of plaintext. The OpenAI key in Customize is already sealed (purpose `openai-key`).
 
 The person running this instance pays Bridge if they enable it. Document the signup link. Do not embed a project-wide token.
 
@@ -219,7 +219,7 @@ Editable assumptions (return, inflation, savings). Dated events: a home purchase
 
 ### What not to redo
 
-- Receipt sealing and the auth secret. A missing or public `BETTER_AUTH_SECRET` is rejected. The first start writes `data/auth/secret` and rewrites receipts (`auth-secret.server.ts`). Do not put the public dev string back.
+- Receipt sealing, the auth secret, and the OpenAI key. Production mode is `HONEYJAR_ENV=production` only. In that mode a missing, short, or public `BETTER_AUTH_SECRET` is rejected. Outside that mode the old fallbacks remain and a warning is logged. The server key file is `data/auth/secret` (`auth-secret.server.ts`). When that file is missing, the first start copies a real `BETTER_AUTH_SECRET` into it. New receipt files are HJF1. `npm run files:rekey` rewrites older files. It does not run at startup. A saved OpenAI key is written as an `hjs1:` envelope. `npm run secrets:migrate` seals a leftover plaintext value, and production startup runs that migration. `HONEYJAR_OLD_SECRETS` is how an older secret still opens either store. Do not put the public dev string back.
 - The in-app utility workbook. It is in. The Excel file stays out.
 - A second transaction list that blends personal, business, and property.
 
