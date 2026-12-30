@@ -13,6 +13,8 @@ Browser (React 19, TanStack Router)
               Postgres, or PGLite when no DATABASE_URL
 ```
 
+The same screens run in both seats. PGLite is the one-machine file (`data/pglite`, or `PGLITE_DATA_DIR`). Postgres is the server seat. A packaged local app, with no Node process to start by hand, is the direction. It is not a second product, and it is not in this tree yet.
+
 Money math lives in `src/lib/honey/calc.ts` so the UI, the API, and the advisor brief share one set of rules.
 
 ## Stack
@@ -28,6 +30,24 @@ Money math lives in `src/lib/honey/calc.ts` so the UI, the API, and the advisor 
 | Deploy shape | Vite build, then copy PGLite assets, then migrate |
 
 `@tanstack/react-start` must stay on 1.168.60 or newer.
+
+## Production mode and secrets
+
+`HONEYJAR_ENV` is the only mode switch (`honeyJarMode` in `src/lib/env.server.ts`). `production` is production mode. Unset or blank is `development`. `preview` is its own mode. `NODE_ENV`, Vite's mode, and `GROK_PROJECT_ID` do not select it. Any other value throws `HoneyJarEnvError`.
+
+In production mode, `enforceProductionSecret` (`src/lib/honey/production-secret.server.ts`) refuses a `BETTER_AUTH_SECRET` that is missing, shorter than 32 bytes, or `honeyjar-dev-secret-change-me`. On Node the process prints the message and exits. On a serverless host (`VERCEL`, `AWS_LAMBDA_FUNCTION_NAME`, `LAMBDA_TASK_ROOT`, or `FUNCTIONS_WORKER_RUNTIME`) `server/middleware/00-production-secret.ts` returns 500 with that text and does not call the handler. Outside production mode a missing, short, or development-default secret logs one warning and the process still starts. Sessions and new receipt files still go through `ensureAuthSecretSync`, described below. A new OpenAI key goes through `secretForFiles`: an unset `BETTER_AUTH_SECRET` seals it with `honeyjar-dev-secret-change-me`, and a value that is set is used as given, including a short or development-default one.
+
+`compose.yaml` defaults `HONEYJAR_ENV` to `production` and has no default for `BETTER_AUTH_SECRET`. Compose stops before the container starts when that variable is empty.
+
+`ensureAuthSecretSync` (`src/lib/honey/auth-secret.server.ts`) owns the signing key. If `data/auth/secret` exists and is not the public development string, that file signs sessions and seals new receipts, and a different `BETTER_AUTH_SECRET` does not replace it. A real `BETTER_AUTH_SECRET` is copied into the file when the file is missing or still holds the public string. If there is no usable file and the variable is unset or is that public string, the first start generates a random key, records a rotation off the public default, and `resumeAuthSecret` rewrites those receipts before the default is dropped. `HONEYJAR_AUTH_DIR` overrides the directory.
+
+Receipt bytes live under `data/files` (`HONEYJAR_FILES_DIR`). New files are HJF1: the magic `HJF1`, a one-byte key id, then AES-256-GCM. The file key comes from the secret box, purpose `files` (`deriveFileKey` in `src/lib/honey/secret-box.server.ts`). Legacy files, sealed with `sha256("honeyjar-files:" + secret)`, still open. `npm run files:rekey` rewrites them onto the current server key. It does not run at startup. The log line is counts only.
+
+The secret box seals a UTF-8 string as `hjs1:` plus JSON `{v, kid, iv, tag, ct}`. HKDF-SHA256 derives a 32-byte AES-256-GCM key per purpose. Purposes in this tree are `files` and `openai-key`. `HONEYJAR_OLD_SECRETS` is a comma-separated list of previous master secrets. Entries are trimmed and empty ones are dropped. A secret that contains a comma cannot be listed. Decrypt and re-wrap try the current secret, then each entry.
+
+`profiles.openai_key` is sealed on write (`nextOpenAiKey` in `src/lib/honey/openai-key.ts`) with `secretForFiles()`, so the envelope key is `BETTER_AUTH_SECRET` when that variable is set. That can differ from `data/auth/secret`. `askAdvisor` opens the envelope only for the OpenAI call. A value that cannot be opened is not sent. The error is `The stored OpenAI key can't be decrypted. Re-enter your OpenAI key in Customize.` `npm run secrets:migrate` seals leftover plaintext and re-wraps envelopes. The same migration runs at startup when `HONEYJAR_ENV=production` (`migrateOpenAiKeysOnStartup`). A failure logs `secrets:migrate startup failed` and does not stop the process. Both commands take `--dry-run`, log counts only, and exit 1 when `failed` is not zero.
+
+When `HONEYJAR_ENV` is unset and the instance looks deployed (`GROK_PROJECT_ID` is set, or `DATABASE_URL` is set together with a non-local `BETTER_AUTH_URL`), Customize shows owners `This instance is not in production mode. Set HONEYJAR_ENV=production.` The same sentence is logged once. It does not stop startup.
 
 ## Routes
 
@@ -85,8 +105,8 @@ flowchart LR
   end
   subgraph outside [Outside]
     Grok[Grok or OpenAI]
-    Ollama[Ollama in the browser]
-    Csv[Bank CSV]
+    Ollama[Ollama server]
+    Csv["Bank CSV, OFX, or QFX"]
   end
 
   Screens --> Book
@@ -98,9 +118,11 @@ flowchart LR
   Mcp --> Api
   Data --> Calc
   Data --> Sql
-  Fns --> Grok
-  Fns --> Ollama
+  Fns -->|server call| Grok
+  Fns -->|server call| Ollama
 ```
+
+Grok, OpenAI, and Ollama sit outside the app. `askAdvisor` calls all three from the server. The browser does not call Ollama.
 
 `calc.ts` is imported on both sides. The page uses it to draw a chart from the workspace it already has. The server uses it for alerts, the tax estimate, the plan, and the advisor brief. There is no second copy of the tax brackets.
 
@@ -136,7 +158,7 @@ sequenceDiagram
 - Otherwise one active `book_access` row must name you as `editor`, `viewer`, or `advisor`. Anything else throws.
 - Seeds run only when you are the owner. Opening a shared book never writes the Calder sample into it.
 
-The OpenAI key is stripped on the way out. The client sees `openaiKeySet`, not the key. API keys come back as id, name, and prefix.
+The OpenAI key is stripped on the way out. The client sees `openaiKeySet`, not the key. The column holds an `hjs1:` envelope, or a leftover plaintext value until `secrets:migrate` seals it. API keys come back as id, name, and prefix.
 
 ### Write path
 
@@ -201,7 +223,7 @@ flowchart TD
 
 `adjust` refuses an account id that is not this household’s. Editing a transaction first undoes the old delta, then applies the new one, including a move between accounts. Deleting a transaction only undoes the delta and deletes the row.
 
-CSV import and `POST /api/v1/transactions` call the same `txn.save` / import path, so a file and a script move balances the same way a typed row does. Import stamps `source = import`. The API stamps `source = api`.
+CSV, OFX, and QFX import and `POST /api/v1/transactions` call the same `txn.save` / import path, so a file and a script move balances the same way a typed row does. Import stamps `source = import`. The API stamps `source = api`.
 
 Paying a bill writes a `bill_payments` row and a transaction, then moves the account. If the bill names a debt account, the principal portion reduces that debt too.
 
@@ -279,17 +301,16 @@ flowchart TD
   Which{ai_provider}
   Grok[Server calls Grok with XAI_API_KEY]
   OpenAI[Server calls OpenAI with the key on the profile]
-  Local[Server returns the brief]
-  Browser[Browser posts brief and question to Ollama]
+  Ollama[Server calls the household Ollama URL]
   Log[ai_messages]
 
   Ask --> Brief --> Which
   Which -->|grok| Grok --> Log
   Which -->|openai| OpenAI --> Log
-  Which -->|ollama| Local --> Browser --> Log
+  Which -->|ollama| Ollama --> Log
 ```
 
-Ollama is the only path where the browser talks to the model. The server still writes the question and the answer after the browser reports them through `advisor.log`. Grok and OpenAI are written on the server before the answer returns.
+The server calls every provider. For Ollama, `askAdvisor` posts the brief and the question to the household’s Ollama URL. The browser does not call Ollama. If that host is unreachable, the error says the server makes the call, not the browser. The question and the answer are written to `ai_messages` on the server before the answer returns, for Ollama as well as for Grok and OpenAI. `advisor.log` can still insert a pair of messages, but the Advisor screen does not use it.
 
 ### Vault
 
@@ -361,7 +382,7 @@ The Calder sample is `seedHousehold` in `src/lib/honey/seed.ts`. It is idempoten
 
 ### Accounts and the bank
 
-There is no Plaid connection and no stored bank password. An account row has a name, an institution, a kind, a mask, and a balance the household typed. `connected` means “we treat this as linked for display,” not “we have a feed.” CSV import parses a loose date / amount / description file and inserts transactions with `source = import`. The public API can also post a transaction with `source = api`.
+There is no Plaid connection and no stored bank password. An account row has a name, an institution, a kind, a mask, and a balance the household typed. `connected` means “we treat this as linked for display,” not “we have a feed.” CSV, OFX, and QFX import inserts transactions with `source = import`. A CSV is a loose date, amount, and description. An OFX or QFX file is read as a statement when the text contains `<OFX` or `OFXHEADER`; anything else stays a CSV. The public API can also post a transaction with `source = api`.
 
 ### Net worth and Zillow
 
@@ -409,8 +430,8 @@ MCP methods are `initialize`, `tools/list`, and `tools/call`. The tools are the 
 `advisorBrief` reduces the household to a few lines: net worth, account balances, this month’s spending, upcoming bills, goals, filing status. The system prompt tells the model not to invent numbers and not to act as a broker or a preparer.
 
 - **Grok** uses `XAI_API_KEY` on the server and `grok-4.5`.
-- **OpenAI** uses the key stored on the profile. The profile sent to the client only has `openaiKeySet`, not the key.
-- **Ollama** is not called from the server. The server returns the brief and the browser posts it to the household’s Ollama URL.
+- **OpenAI** uses the key stored on the profile. `profile.update` seals a new value as an `hjs1:` envelope before it is written. The profile sent to the client only has `openaiKeySet`, not the key. Legacy plaintext still opens. An envelope that cannot be decrypted is not sent.
+- **Ollama** is called from the server. `askAdvisor` posts the brief and the question to the household’s Ollama URL. The browser does not call Ollama. The address has to be one the HoneyJar server can open. `127.0.0.1` works only when Ollama is on that same machine.
 
 The last few turns are stored in `ai_messages`.
 
