@@ -76,14 +76,14 @@ On hold: 9 (7 Testing, 2 Blocked).
 | HJ-051 | P1 | F5b | Docs refresh at end of P1 | - | Backlog | HJ-042, HJ-021, HJ-022, HJ-023, HJ-024, HJ-025, HJ-026, HJ-027, HJ-028, HJ-029, HJ-048, HJ-030, HJ-031, HJ-032, HJ-033, HJ-034, HJ-035, HJ-036, HJ-037, HJ-038, HJ-039, HJ-040, HJ-043, HJ-044, HJ-045, HJ-046, HJ-047 | - |
 | HJ-052 | P2 | F5b | Docs accuracy nits (architecture.md, api.md) | - | Backlog | — | - |
 
-## Proposed features — Proposed, awaiting Jeremy's approval
+## Approved features — Approved Dec 31, 2026 (Jeremy)
 
-Planning only (proposed Dec 30, 2026; revised Dec 31, 2026). Jeremy decided to build both features after all currently planned work, after P4, and to start shopping with provider built-in web search plus household-entered prices. No tickets are created and nothing here is ready to start until Jeremy approves. Details: `docs/PRD.md` sections F9 and F10.
+F9 and F10 are approved backlog items. Jeremy decided to build both features after all currently planned work, after P4, and to start shopping with provider built-in web search plus household-entered prices. D2, D3, D5, D6 and D7 are approved decisions. No tickets are created and nothing here is ready to start. Details: `docs/PRD.md` sections F9 and F10.
 
-| Feature | Title | Status | Proposed placement | Depends on |
+| Feature | Title | Status | Placement | Depends on |
 |---|---|---|---|---|
-| F9 | Shopping list with price comparison and transaction links | Proposed, awaiting Jeremy's approval | After P4: F9.1 (provider built-in web search + household-recorded prices) after F10.1; later F9.2 (optional SearXNG/Brave) and F9.3 | F10.1 (provider interface, at least one search-capable adapter, cost caps); P2 job runner only for scheduled refresh |
-| F10 | Native AI service integrations (Claude, Gemini, OpenWebUI added) and MCP compatibility | Proposed, awaiting Jeremy's approval | After P4: F10.1 first, before F9.1; then F10.2 and F10.3 | Completion of P0–P4; P0 secret box (done) |
+| F9 | Shopping list with price comparison and transaction links | Backlog · Approved Dec 31, 2026 (Jeremy) | After P4: F9.1 (provider built-in web search + household-recorded prices) after F10.1; later F9.2 (optional SearXNG/Brave) and F9.3 | F10.1 (provider interface, at least one search-capable adapter, cost caps); P2 job runner only for scheduled refresh |
+| F10 | Native AI service integrations (Claude, Gemini, OpenWebUI added) and MCP compatibility | Backlog · Approved Dec 31, 2026 (Jeremy) | After P4: F10.1 first, before F9.1; then F10.2 and F10.3 | Completion of P0–P4; P0 secret box (done) |
 
 ## Awaiting Jeremy's merge approval
 

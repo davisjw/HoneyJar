@@ -1,4 +1,4 @@
-# HoneyJar — Product Requirements Document v1.2.2 (Approved; revised Nov 27, 2026)
+# HoneyJar — Product Requirements Document v1.3 (Approved; revised Dec 31, 2026)
 
 > **Source of truth.** As of Nov 27, 2026, this file (`docs/PRD.md`) is the canonical HoneyJar PRD. Edit it in place. The earlier Grok Page copy is retired and is no longer updated.
 > Line evidence (`path:line`) refers to base commit `1a690b6` unless a section says otherwise.
@@ -25,8 +25,8 @@ Stable anchors: link or grep `<a id="…">` to read one section. Anchor ids neve
   - [`f6`](#f6): F6 — Multi-year forecast with life events and scenario compare
   - [`f7`](#f7): F7 — Per-property Schedule E pack (depreciation, capital improvements, export)
   - [`f8`](#f8): F8 — Opt-in price feed + daily valuation series (real time-weighted return)
-  - [`f9`](#f9): F9 — Shopping list with price comparison and transaction links (Proposed, awaiting Jeremy's approval)
-  - [`f10`](#f10): F10 — Native AI service integrations and MCP compatibility (Proposed, awaiting Jeremy's approval)
+  - [`f9`](#f9): F9 — Shopping list with price comparison and transaction links (Approved Dec 31, 2026 (Jeremy))
+  - [`f10`](#f10): F10 — Native AI service integrations and MCP compatibility (Approved Dec 31, 2026 (Jeremy))
 - [`risks`](#risks): 6. Risks
 - [`out-of-scope`](#out-of-scope): 7. Out of scope for this PRD
 - [`open-questions`](#open-questions): 8. Open questions
@@ -74,6 +74,11 @@ Stable anchors: link or grep `<a id="…">` to read one section. Anchor ids neve
 - **F5b.** Every phase (P0–P4) ends with a docs refresh. A phase isn't complete until its docs are updated and the doc-drift check passes.
 - **F2.** CSV is a registered, built-in, always-enabled adapter under the statement-parser interface (§1.2 item 6), and the guaranteed fallback for any file no other parser claims.
 - No other requirement, status or open question changed.
+
+**Changes in v1.3 (docs-only, approved by Jeremy, Dec 31, 2026, 2:48 AM ET):**
+- **F9 and F10.** Shopping list (F9) and native AI service integrations and MCP compatibility (F10) are approved. Both are placed after P4; F10.1 comes before F9.1.
+- **D1–D7.** D1 and D4 were decided earlier, and D2, D3, D5, D6 and D7 are approved decisions.
+- No other requirement, phase, status or open question changed.
 
 **How to read the evidence.** Every "Current state (verified)" bullet cites `path:line` at the base commit. Paths are abbreviated:
 
@@ -1208,7 +1213,7 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
 <a id="f9"></a>
 ## F9 — Shopping list with price comparison and transaction links
 
-**Status: Proposed, awaiting Jeremy's approval.** Planning only (proposed Dec 30, 2026; revised Dec 31, 2026). Nothing here changes approved requirements, phases or statuses. Placement, decided by Jeremy (D4): after all currently planned work, that is, **after P4**. F9.1 comes after F10.1.
+**Status: Approved Dec 31, 2026 (Jeremy).** Docs-only addition (proposed Dec 30, 2026). It does not change earlier approved requirements, phases or statuses. Placement, decided by Jeremy (D4): after all currently planned work, that is, **after P4**. F9.1 comes after F10.1.
 
 **Goal.** One household shopping list for incidental and recurring items, showing where each item costs least using only prices with a recorded source, and linking purchases to transactions without counting spending twice.
 
@@ -1236,8 +1241,8 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
 4. Each price observation stores source type (`retailer_api`, `web_result`, `receipt`, `transaction`, `manual`), source URL, checked-at time, store and location, price, pack size and unit, unit price, shipping, tax status and membership requirement.
 5. An AI output is never stored or shown as a found price (F9-R5). AI may normalize names, match products or extract a price from a fetched page; an extracted price keeps the page URL and is labeled "read from page by AI, unverified" until confirmed. A price counts only with a fetched source URL and a checked-at time: the URL must come from the provider's search results or citations, HoneyJar fetches it through the URL safety check to verify the price, and records the time of that fetch. A price without these, or an AI-guessed price, is never shown as found and is discarded.
 6. Best-price ranking compares the same unit basis, includes shipping, flags unknown tax or membership cost, and marks observations older than the stale age (default 7 days) as stale.
-7. Price sources are pluggable adapters (§1.2 item 6). F9.1 uses the selected shopping provider's built-in web search, called through the F10 provider interface, plus household-recorded prices (decided by Jeremy, D1). Self-hosted SearXNG and the Brave Search API are later optional adapters. Google Custom Search and Bing Search APIs are not offered. If the selected provider has no built-in web search (for example local Ollama), search is shown as unavailable, household-recorded prices remain, and HoneyJar does not switch providers silently. Stores with no reliable source use household-recorded prices (proposed default D2).
-8. Retailer adapters follow retailer terms. Kroger prices are shown for Kroger only and excluded from cross-retailer ranking, pending a closer reading of its terms (proposed default D3).
+7. Price sources are pluggable adapters (§1.2 item 6). F9.1 uses the selected shopping provider's built-in web search, called through the F10 provider interface, plus household-recorded prices (decided by Jeremy, D1). Self-hosted SearXNG and the Brave Search API are later optional adapters. Google Custom Search and Bing Search APIs are not offered. If the selected provider has no built-in web search (for example local Ollama), search is shown as unavailable, household-recorded prices remain, and HoneyJar does not switch providers silently. Stores with no reliable source use household-recorded prices (approved decision D2).
+8. Retailer adapters follow retailer terms. Kroger prices are shown for Kroger only and excluded from cross-retailer ranking, pending a closer reading of its terms (approved decision D3).
 9. Transaction links join one item purchase to one transaction with an allocated amount. Partial purchases, several items on one transaction (allocations never exceed the transaction amount), split trips (one item across transactions) and refunds (reduce net paid) are supported. Links never create, edit or duplicate transactions, and spending totals never add linked amounts.
 10. Link suggestions are proposals until a person confirms (§1.2 item 3).
 11. Opt-in and off by default; external price lookup is a separate switch. Search queries contain only item text and an optional ZIP or store name, never financial data.
@@ -1253,7 +1258,7 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
 | Anthropic Claude | $10 per 1,000 searches, plus tokens | https://docs.anthropic.com/en/docs/about-claude/pricing |
 | Google Gemini | 5,000 free queries per month (shared across Gemini 3 and newer models), then $14 per 1,000 queries. One request may run several billed queries. | https://ai.google.dev/gemini-api/docs/pricing |
 
-The household pays each provider's search fees, in addition to model token costs. These base fees match the figures relayed on Dec 31, 2026. The only differences are the extra charges noted in the table: token costs for OpenAI and Claude, the $25 rate for OpenAI's earlier preview tool, and Gemini billing per individual query. Grok currently uses the server-wide `XAI_API_KEY` (proposed default D5); the operator's xAI account is billed in that case.
+The household pays each provider's search fees, in addition to model token costs. These base fees match the figures relayed on Dec 31, 2026. The only differences are the extra charges noted in the table: token costs for OpenAI and Claude, the $25 rate for OpenAI's earlier preview tool, and Gemini billing per individual query. Grok currently uses the server-wide `XAI_API_KEY` (approved decision D5); the operator's xAI account is billed in that case.
 
 **In scope:** lists, recurring items, provider built-in web search, manual and household-recorded prices, provenance labels, opt-in lookup adapters, transaction links.
 **Out of scope:** ordering or checkout, scraping against retailer terms, ledger split accounting, push/email reminders before the job runner, guaranteed live local prices for stores without a sanctioned source.
@@ -1288,7 +1293,7 @@ The household pays each provider's search fees, in addition to model token costs
 <a id="f10"></a>
 ## F10 — Native AI service integrations and MCP compatibility
 
-**Status: Proposed, awaiting Jeremy's approval.** Planning only (proposed Dec 30, 2026; revised Dec 31, 2026). Nothing here changes approved requirements, phases or statuses. Placement, decided by Jeremy (D4): after all currently planned work, that is, **after P4**. F10.1 (the provider interface and at least one search-capable adapter) ships before F9.1.
+**Status: Approved Dec 31, 2026 (Jeremy).** Docs-only addition (proposed Dec 30, 2026). It does not change earlier approved requirements, phases or statuses. Placement, decided by Jeremy (D4): after all currently planned work, that is, **after P4**. F10.1 (the provider interface and at least one search-capable adapter) ships before F9.1.
 
 **Goal.** One pluggable AI provider interface for the advisor and shopping; add Anthropic Claude, Google Gemini and OpenWebUI beside Grok, OpenAI and Ollama; make HoneyJar's MCP usable by agents of each service, with limits documented.
 
@@ -1303,13 +1308,13 @@ The household pays each provider's search fees, in addition to model token costs
 1. `AiProvider` interface and registry (§1.2 item 6) with adapters grok, openai, anthropic, gemini, ollama, openwebui, and capability flags for tools, structured output and web search. A search-capable adapter exposes built-in web search that returns candidate prices with source URLs and usage.
 2. Existing Grok, OpenAI and Ollama advisor behavior is unchanged.
 3. Separate advisor and shopping provider settings.
-4. Per-household Anthropic, Gemini and OpenWebUI keys sealed with the secret box under new purposes; keys never returned to the browser. Grok keeps the server-wide `XAI_API_KEY` for now (proposed default D5).
+4. Per-household Anthropic, Gemini and OpenWebUI keys sealed with the secret box under new purposes; keys never returned to the browser. Grok keeps the server-wide `XAI_API_KEY` for now (approved decision D5).
 5. OpenWebUI connects to `/api/chat/completions` with a bearer key; Ollama keeps `/api/chat`. Local URLs are allowed by an explicit operator setting.
 6. Providers without structured output use prompt-and-validate; invalid output is rejected.
 7. Timeout, auth, rate-limit and invalid-output failures show specific messages; no silent provider switch.
 8. Per-household daily request caps and optional monthly caps, stored in the database. Every shopping web search and retry counts toward these caps; search calls and estimated search fees are recorded.
 9. Customize shows what each provider receives before it is enabled.
-10. MCP compatibility is documented per client. AI agents get read-only MCP access (proposed default D7). OAuth is added only if the ChatGPT test shows it is needed (proposed default D6).
+10. MCP compatibility is documented per client. AI agents get read-only MCP access (approved decision D7). OAuth is added only if the ChatGPT test shows it is needed (approved decision D6).
 
 **MCP compatibility (checked Dec 30, 2026).**
 
@@ -1345,7 +1350,7 @@ The household pays each provider's search fees, in addition to model token costs
 17. xAI API remote MCP with `authorization` returns `spending_summary`; grok.com connector result recorded.
 18. OpenWebUI MCP with Bearer auth connects and `list_jars` works; Ollama recorded N/A.
 
-**Slices (all after P4).** F10.1, before F9.1: interface and registry wrapping existing providers; separate shopping provider setting; built-in web search for at least one adapter (existing Grok or OpenAI provider); cost caps and disclosures needed by search. F10.2: Claude, Gemini, OpenWebUI adapters, encrypted keys, remaining adapters' web search, caps, disclosures. F10.3: MCP compatibility docs, conformance fixes, client tests; OAuth only if the ChatGPT test shows it is needed (proposed default D6).
+**Slices (all after P4).** F10.1, before F9.1: interface and registry wrapping existing providers; separate shopping provider setting; built-in web search for at least one adapter (existing Grok or OpenAI provider); cost caps and disclosures needed by search. F10.2: Claude, Gemini, OpenWebUI adapters, encrypted keys, remaining adapters' web search, caps, disclosures. F10.3: MCP compatibility docs, conformance fixes, client tests; OAuth only if the ChatGPT test shows it is needed (approved decision D6).
 
 **Testing requirements.** Provider contract suite with mocked HTTP; golden tests for existing providers; secret-box purpose and redaction tests; cap tests; MCP conformance tests; manual client matrix (criteria 13–18); egress tests.
 
@@ -1354,13 +1359,13 @@ The household pays each provider's search fees, in addition to model token costs
 **Decisions (relayed by Thaddeus, Dec 31, 2026).**
 - D1 — **Decided by Jeremy:** the first shopping release uses "an AI service's built-in web search plus prices we enter."
 - D4 — **Decided by Jeremy:** "Build both features after all currently planned work." F9 and F10 are placed after P4.
-- These two decisions settle search source and timing only. The features themselves remain **Proposed, awaiting Jeremy's approval**.
+- Jeremy approved D2, D3, D5, D6 and D7 on Dec 31, 2026 at 2:48 AM ET.
 
-**Proposed defaults (not Jeremy's explicit decisions; still need his confirmation).**
+**Approved decisions (Dec 31, 2026, Jeremy).**
 - D2: use household-recorded prices for stores with no reliable source.
 - D3: show Kroger prices but do not rank them against other stores, pending a closer reading of its terms.
 - D5: keep the server-wide Grok key (`XAI_API_KEY`) for now.
 - D6: add OAuth only if the ChatGPT test shows it is needed.
 - D7: AI agents get read-only MCP access.
 
-No other decision is open.
+No decision is open.
