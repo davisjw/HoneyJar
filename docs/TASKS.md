@@ -78,12 +78,12 @@ On hold: 9 (7 Testing, 2 Blocked).
 
 ## Proposed features — Proposed, awaiting Jeremy's approval
 
-Planning only (proposed Dec 30, 2026). No tickets are created and nothing here is ready to start until Jeremy approves. Details: `docs/PRD.md` sections F9 and F10.
+Planning only (proposed Dec 30, 2026; revised Dec 31, 2026). Jeremy decided to build both features after all currently planned work, after P4, and to start shopping with provider built-in web search plus household-entered prices. No tickets are created and nothing here is ready to start until Jeremy approves. Details: `docs/PRD.md` sections F9 and F10.
 
 | Feature | Title | Status | Proposed placement | Depends on |
 |---|---|---|---|---|
-| F9 | Shopping list with price comparison and transaction links | Proposed, awaiting Jeremy's approval | F9.1 after P1 (no job runner); F9.2 after F10.1; F9.3 in or after P2 | F10.1 for AI help; P2 job runner only for scheduled refresh |
-| F10 | Native AI service integrations (Claude, Gemini, OpenWebUI added) and MCP compatibility | Proposed, awaiting Jeremy's approval | After P1 (no job runner) | P0 secret box (done) |
+| F9 | Shopping list with price comparison and transaction links | Proposed, awaiting Jeremy's approval | After P4: F9.1 (provider built-in web search + household-recorded prices) after F10.1; later F9.2 (optional SearXNG/Brave) and F9.3 | F10.1 (provider interface, at least one search-capable adapter, cost caps); P2 job runner only for scheduled refresh |
+| F10 | Native AI service integrations (Claude, Gemini, OpenWebUI added) and MCP compatibility | Proposed, awaiting Jeremy's approval | After P4: F10.1 first, before F9.1; then F10.2 and F10.3 | Completion of P0–P4; P0 secret box (done) |
 
 ## Awaiting Jeremy's merge approval
 
