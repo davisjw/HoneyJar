@@ -176,10 +176,15 @@ function profile(): Profile {
   };
 }
 
-function time(work: () => void): number {
-  const start = performance.now();
+function time(work: () => void, samples = 5): number {
   work();
-  return performance.now() - start;
+  let best = Infinity;
+  for (let i = 0; i < samples; i += 1) {
+    const start = performance.now();
+    work();
+    best = Math.min(best, performance.now() - start);
+  }
+  return best;
 }
 
 function utilityBooks() {

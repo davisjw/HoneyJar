@@ -13,11 +13,41 @@ export function endpointPathsFromSource(source) {
   return [...match[1].matchAll(/"(\/[^"]+)"/g)].map((item) => item[1]);
 }
 
-/** Tool `name` fields inside `const TOOLS`. */
+/** Slice a `[...]` literal, respecting nested brackets and quoted strings. */
+function arrayLiteralFrom(source, openIndex) {
+  let depth = 0;
+  let quote = null;
+  for (let i = openIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "[") depth += 1;
+    else if (ch === "]") {
+      depth -= 1;
+      if (depth === 0) return source.slice(openIndex, i + 1);
+    }
+  }
+  return null;
+}
+
+/** Tool `name` fields inside `export const TOOLS` in mcp-tools.ts. */
 export function toolNamesFromSource(source) {
-  const match = source.match(/const TOOLS = \[([\s\S]*?)\];/);
-  if (!match) throw new Error("TOOLS array not found in public-api.server.ts");
-  return [...match[1].matchAll(/\{\s*name:\s*"([a-z0-9_]+)"/g)].map((item) => item[1]);
+  const decl = source.match(/export const TOOLS(?::[^=]+)?\s*=\s*\[/);
+  if (!decl || decl.index === undefined) throw new Error("TOOLS array not found in mcp-tools.ts");
+  const openIndex = decl.index + decl[0].length - 1;
+  const body = arrayLiteralFrom(source, openIndex);
+  if (!body) throw new Error("TOOLS array not found in mcp-tools.ts");
+  return [...body.matchAll(/name:\s*"([a-z0-9_]+)"/g)].map((item) => item[1]);
 }
 
 /** `request.method === "GET" && path === "/summary"` handlers. OPTIONS and `GET /` are not this shape. */
@@ -73,53 +103,64 @@ function missing(label, code, docs) {
   return errors;
 }
 
-export function driftErrors(apiSource, docs) {
+export function driftErrors(apiSource, docs, toolsSource) {
   return [
     ...missing("endpoint", endpointPathsFromSource(apiSource), endpointPathsFromDocs(docs)),
     ...missing("route", handlerPairsFromSource(apiSource), routeRowsFromDocs(docs)),
-    ...missing("MCP tool", toolNamesFromSource(apiSource), toolNamesFromDocs(docs)),
+    ...missing("MCP tool", toolNamesFromSource(toolsSource), toolNamesFromDocs(docs)),
   ];
 }
 
 test("docs/api.md matches endpoints and MCP tool names", () => {
   const apiSource = readFileSync(join(root, "src/lib/honey/public-api.server.ts"), "utf8");
+  const toolsSource = readFileSync(join(root, "src/lib/honey/mcp-tools.ts"), "utf8");
   const docs = readFileSync(join(root, "docs/api.md"), "utf8");
-  const errors = driftErrors(apiSource, docs);
+  const tools = toolNamesFromSource(toolsSource);
+  assert.ok(tools.includes("add_transaction"), `parsed tools: ${tools.join(", ")}`);
+  const errors = driftErrors(apiSource, docs, toolsSource);
   assert.deepEqual(errors, [], errors.join("\n"));
 });
 
 test("an endpoint added in code without a docs row fails", () => {
   const apiSource = `endpoints: ["/summary", "/not-documented"]`;
   const docs = "## JSON API\n\n| `GET /summary` | Ok. |\n\n## MCP\n\n| `list_accounts` | x |\n";
-  const source = `${apiSource}\nconst TOOLS = [{ name: "list_accounts", description: "x" }];`;
-  const errors = driftErrors(source, docs);
+  const toolsSource = `export const TOOLS: McpTool[] = [{ name: "list_accounts", description: "x" }];`;
+  const errors = driftErrors(apiSource, docs, toolsSource);
   assert.ok(errors.some((line) => line.includes("/not-documented")));
 });
 
 test("an undocumented POST fails", () => {
-  const source = [
+  const apiSource = [
     'endpoints: ["/summary"]',
     'if (request.method === "GET" && path === "/summary") {}',
     'if (request.method === "POST" && path === "/summary") {}',
-    'const TOOLS = [{ name: "list_accounts", description: "x" }];',
   ].join("\n");
+  const toolsSource = `export const TOOLS: McpTool[] = [{ name: "list_accounts", description: "x" }];`;
   const docs = "## JSON API\n\n| `GET /summary` | Ok. |\n\n## MCP\n\n| `list_accounts` | x |\n";
-  const errors = driftErrors(source, docs);
+  const errors = driftErrors(apiSource, docs, toolsSource);
   assert.ok(errors.some((line) => line.includes("POST /summary")));
   assert.equal(errors.some((line) => line.startsWith("endpoint ")), false);
 });
 
 test("an MCP tool added in code without a docs row fails", () => {
-  const source = `endpoints: ["/summary"]\nconst TOOLS = [{ name: "list_accounts", description: "x" }, { name: "new_tool", description: "y" }];`;
+  const apiSource = `endpoints: ["/summary"]`;
+  const toolsSource = `export const TOOLS: McpTool[] = [
+  { name: "list_accounts", description: "x" },
+  {
+    name: "new_tool",
+    description: "y",
+  },
+];`;
   const docs = "## JSON API\n\n| `GET /summary` | Ok. |\n\n## MCP\n\n| `list_accounts` | x |\n";
-  const errors = driftErrors(source, docs);
+  const errors = driftErrors(apiSource, docs, toolsSource);
   assert.ok(errors.some((line) => line.includes("new_tool")));
 });
 
 test("a docs row with no matching code fails", () => {
-  const source = `endpoints: ["/summary"]\nconst TOOLS = [{ name: "list_accounts", description: "x" }];`;
+  const apiSource = `endpoints: ["/summary"]`;
+  const toolsSource = `export const TOOLS: McpTool[] = [{ name: "list_accounts", description: "x" }];`;
   const docs = "## JSON API\n\n| `GET /summary` | Ok. |\n| `GET /retired` | Gone. |\n\n## MCP\n\n| `list_accounts` | x |\n| `old_tool` | x |\n";
-  const errors = driftErrors(source, docs);
+  const errors = driftErrors(apiSource, docs, toolsSource);
   assert.ok(errors.some((line) => line.includes("/retired")));
   assert.ok(errors.some((line) => line.includes("old_tool")));
 });
