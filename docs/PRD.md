@@ -1,4 +1,4 @@
-# HoneyJar — Product Requirements Document v1.3.1 (Approved; revised Jan 1, 2027)
+# HoneyJar — Product Requirements Document v1.3.2 (Approved; revised Jan 1, 2027)
 
 > **Source of truth.** As of Nov 27, 2026, this file (`docs/PRD.md`) is the canonical HoneyJar PRD. Edit it in place. The earlier Grok Page copy is retired and is no longer updated.
 > Line evidence (`path:line`) refers to base commit `1a690b6` unless a section says otherwise.
@@ -83,6 +83,10 @@ Stable anchors: link or grep `<a id="…">` to read one section. Anchor ids neve
 **Changes in v1.3.1 (docs-only, recorded as approved by Jeremy on Jan 1, 2027, as relayed by the Projects Manager from the Chief of Staff):**
 - **Q4, Q5, Q8 and Q14 resolved.** These P2 decisions were recorded as approved by Jeremy on Jan 1, 2027 (§8).
 - **P2.** The phase status now says P2 is unblocked by these decisions.
+- No other requirement changed.
+
+**Changes in v1.3.2 (docs-only, recorded as clarified by Jeremy on Jan 1, 2027, as relayed by the Projects Manager from the Chief of Staff):**
+- **Q5 and Q8.** Jeremy clarified Q5 and Q8 on Jan 1, 2027, and F1 was aligned with those answers: already-imported rows are skipped on re-sync, new rows go to review, dates use UTC, and accounts must use the household currency.
 - No other requirement changed.
 
 **How to read the evidence.** Every "Current state (verified)" bullet cites `path:line` at the base commit. Paths are abbreviated:
@@ -280,13 +284,14 @@ These rules apply to every feature. The feature sections add specifics.
    - On 403, show: "This token was already claimed or is invalid. If you didn't claim it, disable it in SimpleFIN Bridge."
 3. **Account mapping.**
    - Call `GET /accounts?balances-only=1&version=2` and list each account's name, `conn_id` and currency. The user maps it to a HoneyJar account or skips it.
-   - Reject a mapping when the currency differs from the household currency (§8 Q8).
+   - Reject a mapping when the currency differs from the household currency, `profiles.currency` (USD by default) (§8 Q8).
 4. **Sync.**
    - On demand ("Sync now") and, if enabled, on the schedule (default daily; job runner §3.1, either driver).
    - Request `start-date = last_success − 10 days` (first sync: the user picks 30/90 days), `pending=0` by default, `account=` for each mapped id.
 5. **Staging.**
-   - Each returned transaction becomes an `import_staging` row with `source='simplefin'`, `external_source='simplefin'` and `external_id = <conn_id>:<account id>:<txn id>`. Amount strings are parsed to integer cents without floats. The date is the `posted` epoch converted to the household's local date (§8 Q8).
+   - Each returned transaction becomes an `import_staging` row with `source='simplefin'`, `external_source='simplefin'` and `external_id = <conn_id>:<account id>:<txn id>`. Amount strings are parsed to integer cents without floats. The date is the `posted` epoch converted to the UTC date (§8 Q8).
    - A row whose `(account, external_source, external_id)` already exists in `transactions` or staging is dropped silently (counted as "already imported").
+   - All new SimpleFIN rows are staged for review and never auto-post (§8 Q5).
 6. **Review.**
    - Staged rows appear in the existing import-review screen and run through `txn.match` and `importMatches` unchanged.
    - Approving them calls the existing `txn.import` path. A parameter keeps `source='simplefin'` and stores `external_id`.
@@ -334,7 +339,7 @@ These rules apply to every feature. The feature sections add specifics.
 - Unit (`src/lib/honey/simplefin.test.ts`, added to `package.json:23`):
   - token decode (valid, non-https rejected, garbage);
   - amount string → cents (`"-33293.43"`→`-3329343`, `"0.1"`→`10`, `"1e3"` rejected);
-  - epoch → local date at DST boundaries;
+  - epoch → UTC date, including times near midnight UTC;
   - `external_id` composition;
   - errlist sanitization (an HTML/script string comes out as plain text).
 - Integration against a **local mock SimpleFIN server** (fixture JSON plus 200/402/403 modes):
@@ -1137,10 +1142,10 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
 | Q2 | **Plan amendment.** Moving live bank sync and the live quote feed from "not in v2" (`docs/plan.md:43-44`) to opt-in connectors. | **Resolved Oct 31, 2026:** approved as opt-in, default-off connectors. Written in P0 (F5a FR1a). | — |
 | Q3 | **Deployment target.** Vercel vs Docker/Node. | **Resolved Oct 31, 2026:** "production" is whichever environment the operator selects (`HONEYJAR_ENV=production`, §4.1), on any host. F4a applies there. The job runner supports both Docker/Node (`inprocess`) and serverless/cron (`http` tick) (§3.1). | — |
 | Q4 | **SimpleFIN cost.** The Bridge has a user subscription. Is the household expected to pay it directly? (Current price not verified.) | **Resolved Jan 1, 2027:** Whoever runs the server (the household) pays SimpleFIN directly. | — |
-| Q5 | **Auto-approve.** Should staged connector rows with an exact `external_id` match and no fuzzy matches ever auto-import? The draft says no. | **Resolved Jan 1, 2027:** Exact `external_id` matches never auto-import. They always go to review. | — |
+| Q5 | **Auto-approve.** Should staged connector rows with an exact `external_id` match and no fuzzy matches ever auto-import? The draft says no. | **Resolved Jan 1, 2027 (clarified Jan 1, 2027):** New SimpleFIN rows always go to review and never auto-post. On re-sync, rows whose `external_id` was already imported are skipped. | — |
 | Q6 | **Webhook payload.** Ids only, or amount, merchant and memo too? Which events first? | **Resolved Oct 31, 2026:** a minimal signed payload (event type, transaction id, account id, timestamp, HMAC; no amount, merchant or memo). The receiver fetches details through the API. `transaction.created` ships first; the other events come later. Events, formatters and targets are registries (F3b FR12). | — |
 | Q7 | **Rate limiting** is per-process memory (`api:16`). Is that acceptable for multi-instance and serverless deployments? | Open | P1 (docs note); P2 if it changes |
-| Q8 | **Dates and currency.** Which timezone converts SimpleFIN epochs to dates (household setting vs server)? Should non-USD accounts be blocked? | **Resolved Jan 1, 2027:** SimpleFIN dates convert in UTC. Non-USD accounts are rejected. | — |
+| Q8 | **Dates and currency.** Which timezone converts SimpleFIN epochs to dates (household setting vs server)? Should non-USD accounts be blocked? | **Resolved Jan 1, 2027 (clarified Jan 1, 2027):** SimpleFIN dates are UTC everywhere. Accounts not in the household currency (`profiles.currency`, USD by default) are rejected. | — |
 | Q9 | **QIF.** Which date locales should be supported? Should QIF categories (`L` field) map to HoneyJar categories? | **Closed, decided Oct 31, 2026 (Jeremy, about 1:49 PM ET):** the defaults are approved exactly as proposed. They are F2 FR2a–FR2c and AC6–AC13; sources and rationale are in §8.1. | — |
 | Q10 | **OCR engine.** | **Engine resolved Oct 31, 2026:** the default is a local, in-process OCR library with no network calls, behind a pluggable interface. Ollama, Grok and OpenAI are opt-in overrides, and remote ones are labeled. Results always go through user review (F4b). | — |
 | Q10a | **OCR eval set.** Who assembles the ≥ 30-receipt labeled set, and what privacy handling applies? | Open | P3 |
