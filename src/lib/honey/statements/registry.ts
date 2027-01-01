@@ -72,5 +72,9 @@ export function parseRegisteredStatement(
   text: string,
   options?: StatementParseOptions,
 ): ImportRow[] {
-  return detectStatementParser(text).parse(text, options);
+  const parser = detectStatementParser(text);
+  return parser.parse(text, options).map((row) => ({
+    ...row,
+    externalSource: row.externalSource ?? parser.externalSource,
+  }));
 }

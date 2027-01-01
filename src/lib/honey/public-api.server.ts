@@ -166,15 +166,17 @@ export async function handlePublicApi(request: Request): Promise<Response> {
     }
     if (request.method === "POST" && path === "/transactions") {
       if (auth.scope !== "write") return json({ error: "This key is read-only." }, 403);
-      const body = (await request.json()) as {
-        accountId?: string;
-        postedOn?: string;
-        amountCents?: number;
-        merchant?: string;
-        memo?: string;
-        categoryId?: string;
-        personId?: string;
-        tags?: string[];
+      const raw = (await request.json()) as Record<string, unknown>;
+      // Bank ids are import-owned. Ignore them even if a client sends them.
+      const body = {
+        accountId: typeof raw.accountId === "string" ? raw.accountId : undefined,
+        postedOn: typeof raw.postedOn === "string" ? raw.postedOn : undefined,
+        amountCents: raw.amountCents,
+        merchant: typeof raw.merchant === "string" ? raw.merchant : undefined,
+        memo: typeof raw.memo === "string" ? raw.memo : undefined,
+        categoryId: typeof raw.categoryId === "string" ? raw.categoryId : undefined,
+        personId: typeof raw.personId === "string" ? raw.personId : undefined,
+        tags: raw.tags,
       };
       const amountCents = body.amountCents;
       if (!body.accountId || !body.merchant || typeof amountCents !== "number" || !Number.isInteger(amountCents)) {
@@ -191,7 +193,7 @@ export async function handlePublicApi(request: Request): Promise<Response> {
           categoryId: body.categoryId ?? null,
           source: "api",
           personId: body.personId ?? null,
-          tags: Array.isArray(body.tags) ? body.tags : [],
+          tags: Array.isArray(body.tags) ? body.tags.filter((tag): tag is string => typeof tag === "string") : [],
         },
       });
       return json({ ok: true });
