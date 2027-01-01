@@ -459,6 +459,7 @@ DATA:OFXSGML
       amountCents: -1240,
       merchant: "Blue Bottle",
       memo: "coffee",
+      externalSource: "ofx",
       externalId: "abc",
     });
     assert.deepEqual(rows[1], {
@@ -466,6 +467,7 @@ DATA:OFXSGML
       amountCents: 150000,
       merchant: "Payroll",
       memo: "",
+      externalSource: "ofx",
       externalId: "def",
     });
   });
@@ -729,6 +731,14 @@ $-40.00
     const rows = parseQif(text, { today });
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.merchant, "Store");
+  });
+
+  it("keeps OFX FITID and externalSource on parseStatement rows", () => {
+    const rows = parseStatement(ofx);
+    assert.equal(rows[0]?.externalSource, "ofx");
+    assert.equal(rows[0]?.externalId, "abc");
+    assert.equal(rows[1]?.externalSource, "ofx");
+    assert.equal(rows[1]?.externalId, "def");
   });
 });
 

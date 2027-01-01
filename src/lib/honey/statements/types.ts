@@ -6,6 +6,8 @@
  *
  * Optional fields stay off the object when the format has nothing to say:
  * - `checkNumber` is OFX `CHECKNUM` or QIF `N`.
+ * - `externalSource` is the adapter source stored later as
+ *   `transactions.external_source` (`"ofx"` for OFX and QFX, `""` for CSV and QIF).
  * - `externalId` is the bank id (OFX `FITID`), trimmed and at most 255 characters.
  *   QIF has none, so it is `""`.
  * - `warnings` are review notes. QIF splits use `"split detail not imported"`.
@@ -14,9 +16,6 @@
  *   it to a HoneyJar account happens later; this parser only names it.
  * - `categoryHint` is other QIF `L` text (`Parent:Sub` kept whole). It is not
  *   a category id, and nothing is created from it.
- *
- * `externalSource` is not repeated on the row. It lives on the adapter
- * (`"ofx"` for OFX and QFX, `""` for CSV and QIF).
  */
 export type ImportRow = {
   postedOn: string;
@@ -24,6 +23,7 @@ export type ImportRow = {
   merchant: string;
   memo: string;
   checkNumber?: string;
+  externalSource?: string;
   externalId?: string;
   warnings?: string[];
   tags?: string[];

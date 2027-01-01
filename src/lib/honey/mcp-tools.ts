@@ -96,7 +96,7 @@ export const TOOLS: McpTool[] = [
   {
     name: "add_transaction",
     description:
-      "Add one transaction and move that account balance. amountCents is integer cents, negative for money out. A read-only key cannot call this.",
+      "Add one transaction and move that account balance. amountCents is integer cents, negative for money out. A read-only key cannot call this. Bank ids (externalSource, externalId) are read-only and cannot be set here.",
     inputSchema: {
       $schema: DRAFT,
       type: "object",

@@ -4,7 +4,7 @@ import { balanceDelta, holdingTerm, LEDGER_LINES, annotateJar, historyStart, imp
 import { averagesFromDaily, monthBounds } from "./weather";
 import { readReceipt, removeReceipt, removeUserFiles, writeReceipt } from "./files.server";
 import { parseTiers, starterColumns, templateUnit, DAYS_FORMULA, USAGE_FORMULA, duplicateColumnName, rewriteColumnName } from "./utility";
-import { clearHousehold, ensureJars, ensureLeaseInvoices, ensureSampleBusiness, ensureSampleInvestments, ensureSamplePeople, ensureSampleSale, ensureSampleTags, ensureSampleUtilities, seedBlank, seedHousehold, seedPersonalCategories, seedStarter } from "./seed";
+import { clearHousehold, ensureJars, ensureLeaseInvoices, ensureSampleBusiness, ensureSampleInvestments, ensureSamplePeople, ensureSampleSale, ensureSampleTags, ensureSampleUtilities, seedBlank, seedHousehold, seedPersonalCategories } from "./seed";
 import { recordAudit } from "./care.server";
 import { shouldShowProductionBanner } from "./instance-mode";
 import { nextOpenAiKey } from "./openai-key";
@@ -416,6 +416,8 @@ function mapTxn(r: Record<string, unknown>): Txn {
     source: String(r.source ?? "manual"),
     personId: r.person_id ? String(r.person_id) : null,
     tags: parseTags(r.tags),
+    externalSource: r.external_source == null ? "" : String(r.external_source),
+    externalId: r.external_id == null ? "" : String(r.external_id),
   };
 }
 function mapBill(r: Record<string, unknown>): Bill {
@@ -1499,7 +1501,7 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
       const jar = existing[0]?.ledger_id || (await openJar());
       const name = str(m.name, 80);
       if (!name) throw new Error("Name is required.");
-      let parentId = str(m.parentId, 80) || null;
+      const parentId = str(m.parentId, 80) || null;
       if (parentId) {
         if (parentId === id) throw new Error("A meter cannot be its own parent.");
         const parent = await sql<{ parent_id: string | null; ledger_id: string }>`select parent_id, ledger_id from utility_meters where id = ${parentId} and user_id = ${owner}`;

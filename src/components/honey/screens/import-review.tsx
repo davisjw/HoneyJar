@@ -19,6 +19,8 @@ export type ImportDraft = {
   note: string;
   matches: Txn[];
   open: boolean;
+  externalSource?: string;
+  externalId?: string;
 };
 
 function patchDraft(drafts: ImportDraft[], key: string, patch: Partial<ImportDraft>): ImportDraft[] {
@@ -106,6 +108,8 @@ export function ImportReview({
       categoryId: row.categoryId || null,
       personId: row.personId || null,
       tags: parseTags(row.tags),
+      externalSource: row.externalSource,
+      externalId: row.externalId,
     };
   }
 

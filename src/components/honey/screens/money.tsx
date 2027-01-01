@@ -504,6 +504,8 @@ export function TransactionsPage() {
                 note: "",
                 matches: [],
                 open: false,
+                externalSource: row.externalSource,
+                externalId: row.externalId,
               })),
             );
             setImportOpen(false);

@@ -13,6 +13,7 @@ import {
 import { apiDocument, hitLimit, keyExpired } from "./care";
 import { applyAction, loadWorkspace } from "./data.server";
 import { toolsForScope } from "./mcp-tools";
+import { pagePersonalTransactions, pagePublicTransactions } from "./public-txn";
 
 const keyHits = new Map<string, number[]>();
 
@@ -64,9 +65,14 @@ export async function handlePublicApi(request: Request): Promise<Response> {
     const auth = await userFromKey(sql, request);
     if (!auth) return json({ error: "Send Authorization: Bearer hj_…" }, 401);
     const userId = auth.userId;
-    const ws = await loadWorkspace(userId);
     const path = apiPath(request);
     const url = new URL(request.url);
+    if (request.method === "GET" && path === "/transactions") {
+      const page = await pagePersonalTransactions(sql, userId, url.searchParams);
+      if (!page.ok) return json({ error: page.error }, page.status);
+      return json({ transactions: page.transactions, nextCursor: page.nextCursor });
+    }
+    const ws = await loadWorkspace(userId);
     if (request.method === "GET" && (path === "" || path === "/")) {
       return json({
         name: "HoneyJar",
@@ -89,13 +95,6 @@ export async function handlePublicApi(request: Request): Promise<Response> {
     }
     if (request.method === "GET" && path === "/accounts") {
       return json({ accounts: ws.accounts.filter((a) => !a.archived) });
-    }
-    if (request.method === "GET" && path === "/transactions") {
-      const from = url.searchParams.get("from") ?? "";
-      const to = url.searchParams.get("to") ?? "9999-99-99";
-      const limit = Math.min(200, Number(url.searchParams.get("limit") ?? 50) || 50);
-      const rows = ws.transactions.filter((t) => (!from || t.postedOn >= from) && t.postedOn <= to).slice(0, limit);
-      return json({ transactions: rows });
     }
     if (request.method === "GET" && path === "/bills") return json({ bills: ws.bills });
     if (request.method === "GET" && path === "/goals") return json({ goals: ws.goals });
@@ -139,10 +138,8 @@ export async function handlePublicApi(request: Request): Promise<Response> {
     }
     if (request.method === "GET" && path === "/jars") {
       const id = url.searchParams.get("id") ?? "";
-      const from = url.searchParams.get("from") ?? "";
-      const to = url.searchParams.get("to") ?? "9999-99-99";
-      const limit = Math.min(200, Number(url.searchParams.get("limit") ?? 50) || 50);
-      const jars = ws.ledgers.map((book) => {
+      const jars = [];
+      for (const book of ws.ledgers) {
         const base = {
           id: book.id,
           name: book.name,
@@ -152,24 +149,34 @@ export async function handlePublicApi(request: Request): Promise<Response> {
           archived: book.archived,
           accounts: book.accounts,
         };
-        if (id && book.id !== id) return base;
-        if (!id) return base;
-        const transactions = book.transactions.filter((t) => (!from || t.postedOn >= from) && t.postedOn <= to).slice(0, limit);
-        return { ...base, bills: book.bills, transactions };
-      });
+        if (!id || book.id !== id) {
+          jars.push(base);
+          continue;
+        }
+        const page = await pagePublicTransactions(sql, userId, url.searchParams, book.id, "jars");
+        if (!page.ok) return json({ error: page.error }, page.status);
+        jars.push({
+          ...base,
+          bills: book.bills,
+          transactions: page.transactions,
+          nextCursor: page.nextCursor,
+        });
+      }
       return json({ jars });
     }
     if (request.method === "POST" && path === "/transactions") {
       if (auth.scope !== "write") return json({ error: "This key is read-only." }, 403);
-      const body = (await request.json()) as {
-        accountId?: string;
-        postedOn?: string;
-        amountCents?: number;
-        merchant?: string;
-        memo?: string;
-        categoryId?: string;
-        personId?: string;
-        tags?: string[];
+      const raw = (await request.json()) as Record<string, unknown>;
+      // Bank ids are import-owned. Ignore them even if a client sends them.
+      const body = {
+        accountId: typeof raw.accountId === "string" ? raw.accountId : undefined,
+        postedOn: typeof raw.postedOn === "string" ? raw.postedOn : undefined,
+        amountCents: raw.amountCents,
+        merchant: typeof raw.merchant === "string" ? raw.merchant : undefined,
+        memo: typeof raw.memo === "string" ? raw.memo : undefined,
+        categoryId: typeof raw.categoryId === "string" ? raw.categoryId : undefined,
+        personId: typeof raw.personId === "string" ? raw.personId : undefined,
+        tags: raw.tags,
       };
       const amountCents = body.amountCents;
       if (!body.accountId || !body.merchant || typeof amountCents !== "number" || !Number.isInteger(amountCents)) {
@@ -186,7 +193,7 @@ export async function handlePublicApi(request: Request): Promise<Response> {
           categoryId: body.categoryId ?? null,
           source: "api",
           personId: body.personId ?? null,
-          tags: Array.isArray(body.tags) ? body.tags : [],
+          tags: Array.isArray(body.tags) ? body.tags.filter((tag): tag is string => typeof tag === "string") : [],
         },
       });
       return json({ ok: true });

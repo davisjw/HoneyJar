@@ -2,6 +2,7 @@ import { csvStatementParser } from "./csv.ts";
 import { ofxStatementParser } from "./ofx.ts";
 import { qifStatementParser } from "./qif.ts";
 import type {
+  ImportRow,
   StatementFileParse,
   StatementParseOptions,
   StatementParseResult,
@@ -87,8 +88,12 @@ export function detectStatementParser(text: string): StatementParser {
 export function parseRegisteredStatement(
   text: string,
   options?: StatementParseOptions,
-): ReturnType<StatementParser["parse"]> {
-  return detectStatementParser(text).parse(text, options);
+): ImportRow[] {
+  const parser = detectStatementParser(text);
+  return parser.parse(text, options).map((row) => ({
+    ...row,
+    externalSource: row.externalSource ?? parser.externalSource,
+  }));
 }
 
 function wrapParse(parser: StatementParser, text: string, options?: StatementParseOptions): StatementFileParse {
@@ -108,7 +113,10 @@ export function parseRegisteredStatementFile(
   const parsed = wrapParse(parser, text, options);
   const result: StatementParseResult = {
     parserId: parser.id,
-    rows: parsed.rows,
+    rows: parsed.rows.map((row) => ({
+      ...row,
+      externalSource: row.externalSource ?? parser.externalSource,
+    })),
     errors: parsed.errors,
     warnings: parsed.warnings,
   };

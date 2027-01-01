@@ -142,6 +142,10 @@ export type Txn = {
   source: string;
   personId: string | null;
   tags: string[];
+  /** Bank or import source (`ofx`, later adapters). Empty when the row has no bank id. */
+  externalSource?: string;
+  /** Bank transaction id (OFX FITID). Empty when the format has none. */
+  externalId?: string;
 };
 
 export type Bill = {
@@ -614,7 +618,7 @@ export type Action = (
   | { type: "contact.lookup"; name: string; ownerId?: string }
   | { type: "txn.save"; txn: Partial<Txn> & { accountId: string; postedOn: string; amountCents: number; merchant: string }; ownerId?: string }
   | { type: "txn.delete"; id: string; ownerId?: string }
-  | { type: "txn.import"; accountId: string; rows: { postedOn: string; amountCents: number; merchant: string; memo: string; accountId?: string; categoryId?: string | null; personId?: string | null; tags?: string[] }[]; ownerId?: string }
+  | { type: "txn.import"; accountId: string; rows: { postedOn: string; amountCents: number; merchant: string; memo: string; accountId?: string; categoryId?: string | null; personId?: string | null; tags?: string[]; externalSource?: string; externalId?: string }[]; ownerId?: string }
   | { type: "txn.match"; rows: { key: string; accountId: string; postedOn: string; amountCents: number; merchant: string; memo?: string }[]; ownerId?: string }
   | { type: "txn.get"; id: string; ownerId?: string }
   | { type: "txn.recategorize"; ownerId?: string }

@@ -77,6 +77,11 @@ describe("MCP inputSchema", () => {
     assert.equal(validateAdd({ accountId: "checking", merchant: "Market", amountCents: -4280 }), true);
     assert.equal(validateAdd({ accountId: "checking", merchant: "Market", amountCents: -42.8 }), false);
     assert.equal(validateAdd({ merchant: "Market" }), false);
+    const addProps = add.inputSchema.properties as Record<string, unknown>;
+    assert.equal("externalSource" in addProps, false);
+    assert.equal("externalId" in addProps, false);
+    assert.equal(validateAdd({ accountId: "checking", merchant: "Market", amountCents: -4280, externalSource: "ofx" }), false);
+    assert.equal(validateAdd({ accountId: "checking", merchant: "Market", amountCents: -4280, externalId: "fit-1" }), false);
     assert.deepEqual(
       toolsForScope("read").map((tool) => tool.name),
       NAMES.filter((name) => name !== "add_transaction"),

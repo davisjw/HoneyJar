@@ -1,7 +1,6 @@
 import { parseTags } from "./calc.ts";
 import type { Txn } from "./types.ts";
 import { packedTagsSql } from "./txn-tags-sql.ts";
-import type { TransactionQuery } from "./txn-query.ts";
 import type { TransactionPage, TransactionStore } from "./txn-store.ts";
 
 /**
@@ -41,6 +40,8 @@ type DbTxn = {
   source: string | null;
   person_id: string | null;
   tags: unknown;
+  external_source: string | null;
+  external_id: string | null;
 };
 
 function num(value: unknown): number {
@@ -65,6 +66,8 @@ function mapRow(row: DbTxn): Txn {
     source: String(row.source ?? "manual"),
     personId: row.person_id ? String(row.person_id) : null,
     tags: parseTags(row.tags),
+    externalSource: row.external_source == null ? "" : String(row.external_source),
+    externalId: row.external_id == null ? "" : String(row.external_id),
   };
 }
 
@@ -83,11 +86,30 @@ select
   reviewed,
   source,
   person_id,
-  tags
+  tags,
+  external_source,
+  external_id
 from transactions
 `.trim();
 
-export function sqlTransactionStore(sql: TransactionSql): TransactionStore<Txn> {
+export async function lookupPersonalLedgerId(
+  sql: TransactionSql,
+  userId: string,
+): Promise<string | null> {
+  const rows = await sql.query<{ id: string }>(
+    `select id from ledgers
+     where user_id = $1 and kind = 'personal'
+     order by archived asc, sort, name, id
+     limit 1`,
+    [userId],
+  );
+  return rows[0]?.id ? String(rows[0].id) : null;
+}
+
+export function sqlTransactionStore(
+  sql: TransactionSql,
+  scope?: { ledgerId?: string },
+): TransactionStore<Txn> {
   return {
     async page(userId, query): Promise<TransactionPage<Txn>> {
       const params: unknown[] = [userId];
@@ -96,6 +118,11 @@ export function sqlTransactionStore(sql: TransactionSql): TransactionStore<Txn> 
         params.push(value);
         return params.length;
       };
+
+      if (scope?.ledgerId) {
+        const slot = bind(scope.ledgerId);
+        where.push(`ledger_id = $${slot}`);
+      }
 
       if (query.from) {
         const slot = bind(query.from);

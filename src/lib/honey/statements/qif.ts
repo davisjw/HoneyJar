@@ -387,6 +387,7 @@ export function parseQifFile(text: string, options?: StatementParseOptions): Qif
       amountCents,
       merchant: item.rec.payee || "Imported",
       memo: item.rec.memo,
+      externalSource: "",
       externalId: "",
     };
     if (item.rec.check) row.checkNumber = item.rec.check;
