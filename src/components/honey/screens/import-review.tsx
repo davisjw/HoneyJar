@@ -53,13 +53,13 @@ export function ImportReview({
   people: Person[];
   currency: string;
   onChange: (next: ImportDraft[]) => void;
-  onMatches: (matches: { key: string; txns: Txn[] }[]) => void;
+  onMatches: (matches: { key: string; txns: Txn[]; alreadyImported?: boolean; note?: string }[]) => void;
   onClose: () => void;
 }) {
   const { run } = useBook();
   const [error, setError] = useState("");
   const waiting = drafts.filter((row) => row.status === "waiting");
-  const probe = waiting.map((row) => `${row.key}\u001f${row.accountId}\u001f${row.postedOn}\u001f${dollarsToCents(row.amount)}\u001f${row.merchant}\u001f${row.memo}`).join("\n");
+  const probe = waiting.map((row) => `${row.key}\u001f${row.accountId}\u001f${row.postedOn}\u001f${dollarsToCents(row.amount)}\u001f${row.merchant}\u001f${row.memo}\u001f${row.externalSource ?? ""}\u001f${row.externalId ?? ""}`).join("\n");
   const probeNow = useRef(probe);
   const waitingNow = useRef(waiting);
   const onMatchesNow = useRef(onMatches);
@@ -82,6 +82,8 @@ export function ImportReview({
           amountCents: dollarsToCents(row.amount),
           merchant: row.merchant,
           memo: row.memo,
+          externalSource: row.externalSource,
+          externalId: row.externalId,
         }));
       void runNow.current({ type: "txn.match", rows })
         .then((result) => {

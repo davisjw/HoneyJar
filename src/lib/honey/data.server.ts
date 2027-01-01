@@ -5,6 +5,7 @@ import { averagesFromDaily, monthBounds } from "./weather";
 import { readReceipt, removeReceipt, removeUserFiles, writeReceipt } from "./files.server";
 import { parseTiers, starterColumns, templateUnit, DAYS_FORMULA, USAGE_FORMULA, duplicateColumnName, rewriteColumnName } from "./utility";
 import { clipExternalId } from "./external-id";
+import { exactBankIdHits, normalizeBankId, normalizeBankSource } from "./import-dedupe";
 import { clearHousehold, ensureJars, ensureLeaseInvoices, ensureSampleBusiness, ensureSampleInvestments, ensureSamplePeople, ensureSampleSale, ensureSampleTags, ensureSampleUtilities, seedBlank, seedHousehold, seedPersonalCategories } from "./seed";
 import { recordAudit } from "./care.server";
 import { shouldShowProductionBanner } from "./instance-mode";
@@ -1288,36 +1289,79 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
     case "txn.match": {
       const probes = action.rows.slice(0, 500).filter((row) => row.key && row.accountId && row.postedOn);
       if (!probes.length) return { matches: [] };
-      let min = probes[0]!.postedOn;
-      let max = probes[0]!.postedOn;
-      for (const row of probes) {
-        if (row.postedOn < min) min = row.postedOn;
-        if (row.postedOn > max) max = row.postedOn;
+      const accounts = await sql<{ id: string; name: string; mask: string; ledger_id: string }>`
+        select id, name, mask, ledger_id from accounts where user_id = ${owner}
+      `;
+      const owned = new Map(accounts.map((account) => [account.id, account]));
+      const bankRows = probes.map((row) => ({
+        key: row.key,
+        accountId: row.accountId,
+        externalSource: normalizeBankSource(row.externalSource),
+        externalId: normalizeBankId(row.externalId),
+      }));
+      const existingIds: { accountId: string; externalSource: string; externalId: string }[] = [];
+      const idsByAccount = new Map<string, Set<string>>();
+      for (const row of bankRows) {
+        if (!row.externalId || !owned.has(row.accountId)) continue;
+        const ids = idsByAccount.get(row.accountId) ?? new Set<string>();
+        ids.add(row.externalId);
+        idsByAccount.set(row.accountId, ids);
       }
-      const from = shiftDays(min, -7);
-      const to = shiftDays(max, 7);
-      const accounts = await sql<{ id: string; name: string; mask: string }>`select id, name, mask from accounts where user_id = ${owner}`;
-      const needed = new Set(probes.map((row) => row.accountId));
-      for (const row of probes) {
-        const other = otherTransferAccount(`${row.merchant} ${row.memo ?? ""}`, row.accountId, accounts);
-        if (other) needed.add(other.id);
+      for (const [accountId, ids] of idsByAccount) {
+        const ledgerId = owned.get(accountId)?.ledger_id ?? "";
+        const candidates = [...ids];
+        const placeholders = candidates.map((_, index) => `$${index + 4}`).join(", ");
+        const raw = await sql.query<{ account_id: string; external_source: string; external_id: string }>(
+          `select account_id, external_source, external_id from transactions
+           where user_id = $1 and account_id = $2 and ledger_id = $3
+             and external_id <> '' and external_id in (${placeholders})`,
+          [owner, accountId, ledgerId, ...candidates],
+        );
+        for (const row of raw) {
+          existingIds.push({
+            accountId: String(row.account_id),
+            externalSource: String(row.external_source ?? ""),
+            externalId: String(row.external_id ?? ""),
+          });
+        }
       }
+      const exact = exactBankIdHits(bankRows, existingIds);
+      const fuzzyProbes = probes.filter((row) => !exact.has(row.key));
       const found: Txn[] = [];
-      for (const accountId of needed) {
-        const raw = await sql<Record<string, unknown>>`
-          select * from transactions
-          where user_id = ${owner} and account_id = ${accountId} and posted_on >= ${from} and posted_on <= ${to}
-        `;
-        found.push(...raw.map(mapTxn));
+      if (fuzzyProbes.length) {
+        let min = fuzzyProbes[0]!.postedOn;
+        let max = fuzzyProbes[0]!.postedOn;
+        for (const row of fuzzyProbes) {
+          if (row.postedOn < min) min = row.postedOn;
+          if (row.postedOn > max) max = row.postedOn;
+        }
+        const from = shiftDays(min, -7);
+        const to = shiftDays(max, 7);
+        const needed = new Set(fuzzyProbes.map((row) => row.accountId));
+        for (const row of fuzzyProbes) {
+          const other = otherTransferAccount(`${row.merchant} ${row.memo ?? ""}`, row.accountId, accounts);
+          if (other) needed.add(other.id);
+        }
+        for (const accountId of needed) {
+          const raw = await sql<Record<string, unknown>>`
+            select * from transactions
+            where user_id = ${owner} and account_id = ${accountId} and posted_on >= ${from} and posted_on <= ${to}
+          `;
+          found.push(...raw.map(mapTxn));
+        }
       }
       return {
-        matches: probes.map((row) => ({
-          key: row.key,
-          txns: [
-            ...importMatches({ ...row, amountCents: num(row.amountCents) }, found),
-            ...transferMatches({ ...row, amountCents: num(row.amountCents) }, found, accounts),
-          ].slice(0, 8),
-        })),
+        matches: probes.map((row) => {
+          const note = exact.get(row.key);
+          if (note) return { key: row.key, txns: [], alreadyImported: true, note };
+          return {
+            key: row.key,
+            txns: [
+              ...importMatches({ ...row, amountCents: num(row.amountCents) }, found),
+              ...transferMatches({ ...row, amountCents: num(row.amountCents) }, found, accounts),
+            ].slice(0, 8),
+          };
+        }),
       };
     }
     case "txn.import": {
