@@ -531,6 +531,14 @@ DATA:OFXSGML
     assert.equal(parseStatement("date,amount,merchant\n2026-10-01,-12.40,Blue Bottle").length, 1);
     assert.equal(parseStatement("!Type:Bank\nD10/31/2026\nT-12.40\nPBlue Bottle\n^\n")[0]?.merchant, "Blue Bottle");
   });
+
+  it("keeps OFX FITID and externalSource on parseStatement rows", () => {
+    const rows = parseStatement(ofx);
+    assert.equal(rows[0]?.externalSource, "ofx");
+    assert.equal(rows[0]?.externalId, "abc");
+    assert.equal(rows[1]?.externalSource, "ofx");
+    assert.equal(rows[1]?.externalId, "def");
+  });
 });
 
 describe("parseQif", () => {
@@ -731,14 +739,6 @@ $-40.00
     const rows = parseQif(text, { today });
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.merchant, "Store");
-  });
-
-  it("keeps OFX FITID and externalSource on parseStatement rows", () => {
-    const rows = parseStatement(ofx);
-    assert.equal(rows[0]?.externalSource, "ofx");
-    assert.equal(rows[0]?.externalId, "abc");
-    assert.equal(rows[1]?.externalSource, "ofx");
-    assert.equal(rows[1]?.externalId, "def");
   });
 });
 
