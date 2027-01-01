@@ -586,6 +586,8 @@ export type ActionResult = {
     hours: string;
   };
   file?: { mime: string; fileName: string; dataBase64: string };
+  /** Rows `txn.import` left out because the bank id is already on that account. */
+  skipped?: number;
   authSecret?: {
     oldKey: string;
     migrated: number;
