@@ -1,8 +1,6 @@
 import { dollarsToCents } from "../calc.ts";
+import { clipExternalId } from "../external-id.ts";
 import type { ImportRow, StatementParser } from "./types.ts";
-
-/** OFX FITIDs are capped so one wild id cannot blow past the indexed column. */
-const FITID_MAX = 255;
 
 function ofxDate(raw: string): string | null {
   const digits = raw.trim().slice(0, 8);
@@ -16,7 +14,7 @@ function ofxValue(block: string, tag: string): string {
 }
 
 function fitId(block: string): string {
-  return ofxValue(block, "FITID").slice(0, FITID_MAX);
+  return clipExternalId(ofxValue(block, "FITID"));
 }
 
 /**

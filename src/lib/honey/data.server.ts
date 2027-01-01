@@ -4,6 +4,7 @@ import { balanceDelta, holdingTerm, LEDGER_LINES, annotateJar, historyStart, imp
 import { averagesFromDaily, monthBounds } from "./weather";
 import { readReceipt, removeReceipt, removeUserFiles, writeReceipt } from "./files.server";
 import { parseTiers, starterColumns, templateUnit, DAYS_FORMULA, USAGE_FORMULA, duplicateColumnName, rewriteColumnName } from "./utility";
+import { clipExternalId } from "./external-id";
 import { clearHousehold, ensureJars, ensureLeaseInvoices, ensureSampleBusiness, ensureSampleInvestments, ensureSamplePeople, ensureSampleSale, ensureSampleTags, ensureSampleUtilities, seedBlank, seedHousehold, seedPersonalCategories } from "./seed";
 import { recordAudit } from "./care.server";
 import { shouldShowProductionBanner } from "./instance-mode";
@@ -63,6 +64,17 @@ function num(v: unknown, fallback = 0): number {
 function str(v: unknown, max = 240): string {
   return String(v ?? "").trim().slice(0, max);
 }
+function externalIdOf(v: unknown): string {
+  return clipExternalId(String(v ?? "").trim());
+}
+function isUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = "code" in err ? String(err.code) : "";
+  if (code === "23505") return true;
+  const message = err instanceof Error ? err.message : String(err);
+  return /duplicate key|unique constraint|transactions_external_id_idx/i.test(message);
+}
+const BANK_ID_TAKEN = "That account already has a transaction with this bank id.";
 function dateOr(v: unknown, fallback: string): string {
   const s = str(v, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : fallback;
@@ -1196,31 +1208,49 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
       const amount = num(t.amountCents);
       const personId = str(t.personId, 80) || null;
       const tagsJson = Array.isArray(t.tags) ? packTags(t.tags) : null;
-      const existing = await sql<{ account_id: string; amount_cents: number }>`
-        select account_id, amount_cents from transactions where id = ${id} and user_id = ${owner}
+      const existing = await sql<{ account_id: string; amount_cents: number; external_source: string; external_id: string }>`
+        select account_id, amount_cents, external_source, external_id from transactions where id = ${id} and user_id = ${owner}
       `;
+      const movingId = existing[0] ? String(existing[0].external_id ?? "") : "";
+      if (existing[0] && movingId && existing[0].account_id !== t.accountId) {
+        const clash = await sql<{ id: string }>`
+          select id from transactions
+          where user_id = ${owner} and account_id = ${t.accountId}
+            and external_source = ${String(existing[0].external_source ?? "")}
+            and external_id = ${movingId} and id <> ${id}
+          limit 1
+        `;
+        if (clash[0]) throw new Error(BANK_ID_TAKEN);
+      }
       if (existing[0]) {
         await adjust(sql, owner, existing[0].account_id, -num(existing[0].amount_cents));
       }
       await adjust(sql, owner, t.accountId, amount);
       if (existing[0]) {
-        await sql`
-          update transactions set
-            account_id = ${t.accountId},
-            category_id = ${t.categoryId || null},
-            posted_on = ${posted},
-            amount_cents = ${amount},
-            merchant = ${str(t.merchant, 120)},
-            memo = ${str(t.memo, 240)},
-            pending = ${Boolean(t.pending)},
-            tax_schedule = ${str(t.taxSchedule, 2).toUpperCase()},
-            tax_line = ${str(t.taxLine, 40)},
-            reviewed = ${t.reviewed !== false},
-            source = ${str(t.source, 20) || "manual"},
-            person_id = ${personId},
-            tags = coalesce(${tagsJson}, tags)
-          where id = ${id} and user_id = ${owner}
-        `;
+        try {
+          await sql`
+            update transactions set
+              account_id = ${t.accountId},
+              category_id = ${t.categoryId || null},
+              posted_on = ${posted},
+              amount_cents = ${amount},
+              merchant = ${str(t.merchant, 120)},
+              memo = ${str(t.memo, 240)},
+              pending = ${Boolean(t.pending)},
+              tax_schedule = ${str(t.taxSchedule, 2).toUpperCase()},
+              tax_line = ${str(t.taxLine, 40)},
+              reviewed = ${t.reviewed !== false},
+              source = ${str(t.source, 20) || "manual"},
+              person_id = ${personId},
+              tags = coalesce(${tagsJson}, tags)
+            where id = ${id} and user_id = ${owner}
+          `;
+        } catch (err) {
+          await adjust(sql, owner, t.accountId, -amount);
+          await adjust(sql, owner, existing[0].account_id, num(existing[0].amount_cents));
+          if (isUniqueViolation(err)) throw new Error(BANK_ID_TAKEN);
+          throw err;
+        }
       } else {
         const acct = await sql<{ ledger_id: string }>`select ledger_id from accounts where id = ${t.accountId} and user_id = ${owner}`;
         const jar = acct[0]?.ledger_id || (await openJar());
@@ -1294,6 +1324,7 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
       const rows = action.rows.slice(0, 500);
       const created: Txn[] = [];
       const touched = new Set<string>();
+      let skipped = 0;
       const directory = await sql<{ id: string; name: string; mask: string; ledger_id: string }>`
         select id, name, mask, ledger_id from accounts where user_id = ${owner}
       `;
@@ -1312,11 +1343,19 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
         const tags = packTags(row.tags ?? []);
         const id = nid();
         const amount = num(row.amountCents);
-        await adjust(sql, owner, accountId, amount);
-        await sql`
-          insert into transactions (id, user_id, account_id, category_id, posted_on, amount_cents, merchant, memo, pending, tax_schedule, tax_line, reviewed, source, person_id, tags, ledger_id)
-          values (${id}, ${owner}, ${accountId}, ${categoryId}, ${posted}, ${amount}, ${str(row.merchant, 120)}, ${str(row.memo, 240)}, false, '', '', ${categoryId ? true : false}, 'import', ${personId}, ${tags}, ${jar})
+        const externalSource = str(row.externalSource, 40);
+        const externalId = externalIdOf(row.externalId);
+        const inserted = await sql<{ id: string }>`
+          insert into transactions (id, user_id, account_id, category_id, posted_on, amount_cents, merchant, memo, pending, tax_schedule, tax_line, reviewed, source, person_id, tags, ledger_id, external_source, external_id)
+          values (${id}, ${owner}, ${accountId}, ${categoryId}, ${posted}, ${amount}, ${str(row.merchant, 120)}, ${str(row.memo, 240)}, false, '', '', ${categoryId ? true : false}, 'import', ${personId}, ${tags}, ${jar}, ${externalSource}, ${externalId})
+          on conflict (user_id, account_id, external_source, external_id) where external_id <> '' do nothing
+          returning id
         `;
+        if (!inserted[0]) {
+          skipped += 1;
+          continue;
+        }
+        await adjust(sql, owner, accountId, amount);
         const saved = await sql<Record<string, unknown>>`select * from transactions where id = ${id} and user_id = ${owner}`;
         created.push(...saved.map(mapTxn));
         touched.add(accountId);
@@ -1357,7 +1396,7 @@ export async function applyAction(userId: string, action: Action): Promise<Actio
         const fresh = await sql<Record<string, unknown>>`select * from accounts where id = ${accountId} and user_id = ${owner}`;
         if (fresh[0]) accounts.push(fresh[0]);
       }
-      return { patch: { transactions: created, accounts: accounts.map(mapAccount) } };
+      return { skipped, patch: { transactions: created, accounts: accounts.map(mapAccount) } };
     }
     case "txn.recategorize": {
       const jar = await openJar();
