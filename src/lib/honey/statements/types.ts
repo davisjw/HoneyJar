@@ -45,13 +45,40 @@ export type StatementParseOptions = {
 };
 
 /**
+ * File-level parse issue. QIF uses `conflicting-date-order` and names both
+ * line numbers so review can refuse a mixed-order file.
+ */
+export type StatementParseIssue = {
+  code: string;
+  message: string;
+  lines?: readonly number[];
+};
+
+/**
+ * Full parse for the import review screen. `parse` stays the contract-valid
+ * row list; this keeps file errors, file warnings, flagged rows, and the
+ * account hint.
+ */
+export type StatementFileParse = {
+  rows: ImportRow[];
+  errors: StatementParseIssue[];
+  warnings: string[];
+  accountHint?: string;
+};
+
+/** `StatementFileParse` plus the adapter that claimed the text. */
+export type StatementParseResult = StatementFileParse & {
+  parserId: string;
+};
+
+/**
  * A pure statement adapter. No I/O, no network, and `detect` / `parse`
  * must not throw on arbitrary text.
  *
  * Register a new format in `registry.ts`. `parseStatement` dispatches
  * through that list, so the new format does not edit `parseStatement`,
  * `txn.import`, or dedupe. The import modal's accept list and labels
- * are still a separate step (HJ-025).
+ * come from the same enabled adapters.
  */
 export interface StatementParser {
   readonly id: string;
@@ -59,8 +86,13 @@ export interface StatementParser {
   readonly externalSource: string;
   /** File suffixes, including the dot, such as `.ofx`. */
   readonly extensions: readonly string[];
-  /** Short name for a file picker. The modal does not read this yet. */
+  /** Short name for a file picker. Slash-separated names such as `OFX/QFX` expand in the format label. */
   readonly label: string;
   detect(text: string): boolean;
   parse(text: string, options?: StatementParseOptions): ImportRow[];
+  /**
+   * Optional richer parse. When omitted, the registry wraps `parse` with
+   * empty errors and warnings.
+   */
+  parseFile?(text: string, options?: StatementParseOptions): StatementFileParse;
 }

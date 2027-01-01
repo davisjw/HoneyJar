@@ -1,6 +1,13 @@
-import { parseRegisteredStatement } from "./statements/registry.ts";
+import {
+  parseRegisteredStatement,
+  parseRegisteredStatementFile,
+  statementAccept,
+  statementFormatLabel,
+  statementImportLinkLabel,
+} from "./statements/registry.ts";
 import { ofxStatementParser } from "./statements/ofx.ts";
-import type { ImportRow } from "./statements/types.ts";
+import { parseQifFile, type QifParseResult } from "./statements/qif.ts";
+import type { ImportRow, StatementParseOptions, StatementParseResult } from "./statements/types.ts";
 import type {
   Account,
   Asset,
@@ -19,6 +26,11 @@ import type {
   Valuation,
   Watch,
 } from "./types";
+
+export { statementAccept, statementFormatLabel, statementImportLinkLabel };
+export { statementImportReview } from "./statements/import-review.ts";
+export type { StatementImportReview } from "./statements/import-review.ts";
+export type { StatementParseResult };
 
 export const DEPOSITORY = new Set(["checking", "savings", "cash", "investment"]);
 export const DEBT = new Set(["credit", "loan", "mortgage"]);
@@ -1609,13 +1621,32 @@ export function parseOfx(text: string): ImportRow[] {
   return ofxStatementParser.parse(text);
 }
 
+/** Bank, card, cash, and other-asset/liability rows from a QIF file. */
+export function parseQif(text: string, options?: StatementParseOptions): ImportRow[] {
+  return parseQifFile(text, options).rows;
+}
+
+/** Full QIF parse, including file errors, per-row flags, and the account hint. */
+export function parseQifResult(text: string, options?: StatementParseOptions): QifParseResult {
+  return parseQifFile(text, options);
+}
+
 /**
- * A pasted bank file is OFX when an adapter says so. Everything else stays a CSV.
- * Dispatch goes through the statement registry, so a new format is a new
- * adapter rather than another branch in this function.
+ * A pasted bank file is claimed by the first matching adapter. Everything else
+ * stays a CSV. Dispatch goes through the statement registry, so a new format
+ * is a new adapter rather than another branch in this function.
  */
 export function parseStatement(text: string): ImportRow[] {
   return parseRegisteredStatement(text);
+}
+
+/**
+ * Full statement parse for import review. Keeps file errors, file warnings,
+ * per-row flags, and the QIF account hint that `parseStatement` drops when it
+ * returns only contract-valid rows.
+ */
+export function parseStatementResult(text: string, options?: StatementParseOptions): StatementParseResult {
+  return parseRegisteredStatementFile(text, options);
 }
 
 function normalizeDate(raw: string): string | null {
