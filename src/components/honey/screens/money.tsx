@@ -259,7 +259,11 @@ export function TransactionsPage() {
               current?.map((row) => {
                 if (row.status !== "waiting") return row;
                 const hit = matches.find((item) => item.key === row.key);
-                return hit ? { ...row, matches: hit.txns } : row;
+                if (!hit) return row;
+                if (hit.alreadyImported) {
+                  return { ...row, status: "ignored", note: hit.note || row.note, matches: [], open: false };
+                }
+                return { ...row, matches: hit.txns };
               }) ?? current,
             );
           }}
