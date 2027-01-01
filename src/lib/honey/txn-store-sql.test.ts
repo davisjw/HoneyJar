@@ -71,6 +71,8 @@ function asTxn(row: Fixture): Txn {
     source: row.source ?? "manual",
     personId: row.personId ? row.personId : null,
     tags: parseTags(row.tags),
+    externalSource: "",
+    externalId: "",
   };
 }
 

@@ -40,6 +40,7 @@ export function parseOfxStatement(text: string): ImportRow[] {
       amountCents: dollarsToCents(amountRaw),
       merchant: name || memoText || "Imported",
       memo: name ? memoText : check ? `Check ${check}` : "",
+      externalSource: "ofx",
       externalId: fitId(block),
     };
     if (check) row.checkNumber = check;

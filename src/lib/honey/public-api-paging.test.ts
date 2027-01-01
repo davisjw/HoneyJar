@@ -176,6 +176,8 @@ const TXN_FIELDS = [
   "source",
   "personId",
   "tags",
+  "externalSource",
+  "externalId",
 ] as const;
 
 function assertTxnShape(row: Txn) {

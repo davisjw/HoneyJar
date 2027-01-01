@@ -457,6 +457,7 @@ DATA:OFXSGML
       amountCents: -1240,
       merchant: "Blue Bottle",
       memo: "coffee",
+      externalSource: "ofx",
       externalId: "abc",
     });
     assert.deepEqual(rows[1], {
@@ -464,6 +465,7 @@ DATA:OFXSGML
       amountCents: 150000,
       merchant: "Payroll",
       memo: "",
+      externalSource: "ofx",
       externalId: "def",
     });
   });
@@ -525,6 +527,14 @@ DATA:OFXSGML
   it("treats an OFX paste as a statement and a CSV as a CSV", () => {
     assert.equal(parseStatement(ofx).length, 2);
     assert.equal(parseStatement("date,amount,merchant\n2026-10-01,-12.40,Blue Bottle").length, 1);
+  });
+
+  it("keeps OFX FITID and externalSource on parseStatement rows", () => {
+    const rows = parseStatement(ofx);
+    assert.equal(rows[0]?.externalSource, "ofx");
+    assert.equal(rows[0]?.externalId, "abc");
+    assert.equal(rows[1]?.externalSource, "ofx");
+    assert.equal(rows[1]?.externalId, "def");
   });
 });
 

@@ -40,6 +40,8 @@ type DbTxn = {
   source: string | null;
   person_id: string | null;
   tags: unknown;
+  external_source: string | null;
+  external_id: string | null;
 };
 
 function num(value: unknown): number {
@@ -64,6 +66,8 @@ function mapRow(row: DbTxn): Txn {
     source: String(row.source ?? "manual"),
     personId: row.person_id ? String(row.person_id) : null,
     tags: parseTags(row.tags),
+    externalSource: row.external_source == null ? "" : String(row.external_source),
+    externalId: row.external_id == null ? "" : String(row.external_id),
   };
 }
 
@@ -82,7 +86,9 @@ select
   reviewed,
   source,
   person_id,
-  tags
+  tags,
+  external_source,
+  external_id
 from transactions
 `.trim();
 
