@@ -1,3 +1,4 @@
+import { clipExternalId } from "./external-id.ts";
 import { unzipStore } from "./zip.ts";
 
 type Bag = Record<string, unknown>;
@@ -267,6 +268,8 @@ export function planImport(book: unknown, userId: string): PlannedImport {
         person_id: ref(row.personId),
         tags: JSON.stringify(Array.isArray(row.tags) ? row.tags.map((tag) => str(tag, 40)).filter(Boolean) : []),
         ledger_id: ledgerId,
+        external_source: str(row.externalSource ?? row.external_source, 40),
+        external_id: clipExternalId(String(row.externalId ?? row.external_id ?? "").trim()),
       });
     }
     for (const row of arr(ledger.bills)) {
