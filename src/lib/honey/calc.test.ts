@@ -498,6 +498,25 @@ DATA:OFXSGML
     assert.equal(rows[1]?.externalId, "x".repeat(255));
   });
 
+  it("does not split a UTF-16 surrogate pair when a FITID is capped at 255", () => {
+    const emoji = "😀";
+    const fitid = `${"a".repeat(254)}${emoji}tail`;
+    assert.equal(fitid.length, 260);
+    assert.equal(fitid.charCodeAt(254) >= 0xd800 && fitid.charCodeAt(254) <= 0xdbff, true);
+    const xml = `<OFX>
+<STMTTRN>
+<DTPOSTED>20261005</DTPOSTED>
+<TRNAMT>-1.00</TRNAMT>
+<FITID>${fitid}</FITID>
+<NAME>Emoji</NAME>
+</STMTTRN>
+</OFX>`;
+    const rows = parseOfx(xml);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.externalId, "a".repeat(254));
+    assert.equal((rows[0]?.externalId ?? "").includes(emoji), false);
+  });
+
   it("leaves externalId empty when FITID is missing or blank", () => {
     const text = `<OFX>
 <STMTTRN><DTPOSTED>20261001<TRNAMT>-1.00<NAME>No id</STMTTRN>
