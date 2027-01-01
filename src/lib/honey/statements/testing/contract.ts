@@ -9,6 +9,7 @@ function assertRow(row: ImportRow): void {
   assert.ok(Number.isInteger(row.amountCents));
   assert.equal(typeof row.merchant, "string");
   assert.equal(typeof row.memo, "string");
+  if (row.externalSource !== undefined) assert.equal(typeof row.externalSource, "string");
   if (row.externalId !== undefined) {
     assert.equal(typeof row.externalId, "string");
     assert.ok(row.externalId.length <= 255);

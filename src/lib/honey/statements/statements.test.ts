@@ -125,6 +125,16 @@ describe("statement parser registry", () => {
     assert.equal(detectStatementParser(qif).id, "csv");
   });
 
+  it("keeps OFX FITID and adapter externalSource on parseStatement rows", () => {
+    const rows = parseStatement(ofx);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.externalSource, "ofx");
+    assert.equal(rows[0]?.externalId, "abc");
+    const csvRows = parseStatement(csv);
+    assert.equal(csvRows[0]?.externalSource, "");
+    assert.equal(csvRows[0]?.externalId, "");
+  });
+
   it("keeps a check number on the row without changing the memo rule", () => {
     const text = `<OFX>
 <STMTTRN><DTPOSTED>20261001<TRNAMT>-5.00<CHECKNUM>1042<NAME>Rent</STMTTRN>

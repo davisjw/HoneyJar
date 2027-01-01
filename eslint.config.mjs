@@ -33,7 +33,7 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
       "react-refresh/only-export-components": [
         "warn",
-        { allowConstantExport: true },
+        { allowConstantExport: true, extraHOCs: ["createRootRoute", "createFileRoute"], allowExportNames: ["NAV_IDS"] },
       ],
       "@typescript-eslint/no-unused-vars": [
         "warn",

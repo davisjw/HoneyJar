@@ -1554,7 +1554,7 @@ export function utilization(accounts: Account[]): { owed: number; limit: number;
   return { owed, limit, ratio: limit ? owed / limit : 0 };
 }
 
-export function parseCsv(text: string): { postedOn: string; amountCents: number; merchant: string; memo: string }[] {
+export function parseCsv(text: string): ImportRow[] {
   const lines = text
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)
@@ -1584,7 +1584,7 @@ export function parseCsv(text: string): { postedOn: string; amountCents: number;
   const debitI = idx("debit", "outflow");
   const creditI = idx("credit", "inflow");
   const start = dateI >= 0 || amtI >= 0 ? 1 : 0;
-  const rows = [];
+  const rows: ImportRow[] = [];
   for (const line of lines.slice(start)) {
     const cols = split(line);
     const rawDate = cols[dateI >= 0 ? dateI : 0] ?? "";
@@ -1599,7 +1599,7 @@ export function parseCsv(text: string): { postedOn: string; amountCents: number;
     }
     const merchant = (cols[descI >= 0 ? descI : 1] ?? "Imported").replace(/^"|"$/g, "");
     const memo = memoI >= 0 ? (cols[memoI] ?? "") : "";
-    rows.push({ postedOn, amountCents, merchant, memo });
+    rows.push({ postedOn, amountCents, merchant, memo, externalSource: "", externalId: "" });
   }
   return rows;
 }
@@ -1614,7 +1614,7 @@ export function parseOfx(text: string): ImportRow[] {
  * Dispatch goes through the statement registry, so a new format is a new
  * adapter rather than another branch in this function.
  */
-export function parseStatement(text: string): { postedOn: string; amountCents: number; merchant: string; memo: string }[] {
+export function parseStatement(text: string): ImportRow[] {
   return parseRegisteredStatement(text);
 }
 
