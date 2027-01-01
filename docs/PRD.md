@@ -1,4 +1,4 @@
-# HoneyJar — Product Requirements Document v1.3 (Approved; revised Dec 31, 2026)
+# HoneyJar — Product Requirements Document v1.3.1 (Approved; revised Jan 1, 2027)
 
 > **Source of truth.** As of Nov 27, 2026, this file (`docs/PRD.md`) is the canonical HoneyJar PRD. Edit it in place. The earlier Grok Page copy is retired and is no longer updated.
 > Line evidence (`path:line`) refers to base commit `1a690b6` unless a section says otherwise.
@@ -44,7 +44,7 @@ Stable anchors: link or grep `<a id="…">` to read one section. Anchor ids neve
 | Base commit | `main` @ `1a690b62f274a94da20cbcad7c07d77ab6b160f0` (committed Oct 30, 2026, 3:47 PM ET). Re-checked Oct 31, 2026, 1:23 PM ET: no newer commits on `main`. |
 | P0 – Foundations | **Cleared to start** |
 | P1 – Import correctness | **Cleared to start** |
-| P2 – Opt-in connectors + job runner | Not started. Blocked by open questions Q4, Q5, Q8, Q14 (§8). Q6 was resolved in v1.2. |
+| P2 – Opt-in connectors + job runner | Not started. Unblocked by the decisions on Q4, Q5, Q8, Q14 (§8), recorded as approved by Jeremy on Jan 1, 2027. Q6 was resolved in v1.2. |
 | P3 – Receipt OCR + Schedule E | Not started. Blocked by Q10a, Q10b, Q15, ENG-1 and the IRS-figure check (F7). Q11 was resolved in v1.2. |
 | P4 – Price feed + forecast | Not started. Blocked by Q13 (Q12 resolved in v1.2). Q16 (Tiingo license) blocks F8 release, not start. |
 | Scope | Not tax, legal or investment advice. |
@@ -79,6 +79,11 @@ Stable anchors: link or grep `<a id="…">` to read one section. Anchor ids neve
 - **F9 and F10.** Shopping list (F9) and native AI service integrations and MCP compatibility (F10) are approved. Both are placed after P4; F10.1 comes before F9.1.
 - **D1–D7.** D1 and D4 were decided earlier, and D2, D3, D5, D6 and D7 are approved decisions.
 - No other requirement, phase, status or open question changed.
+
+**Changes in v1.3.1 (docs-only, recorded as approved by Jeremy on Jan 1, 2027, as relayed by the Projects Manager from the Chief of Staff):**
+- **Q4, Q5, Q8 and Q14 resolved.** These P2 decisions were recorded as approved by Jeremy on Jan 1, 2027 (§8).
+- **P2.** The phase status now says P2 is unblocked by these decisions.
+- No other requirement changed.
 
 **How to read the evidence.** Every "Current state (verified)" bullet cites `path:line` at the base commit. Paths are abbreviated:
 
@@ -145,7 +150,7 @@ This PRD covers 8 features. Together they move HoneyJar from typing everything i
 |---|---|---|
 | **P0 – Foundations (security + truth)** — **cleared to start** | Production-mode selector (§4.1). F4a (require `BETTER_AUTH_SECRET` in production mode + receipt key migration). Secret box (§3). F4c (encrypt the plaintext OpenAI key with the secret box). F5a (fix docs that are wrong *today*, plus the approved `docs/plan.md` amendment). | Small and low-risk. F1 and F3 store new secrets, so they need a real secret and the secret box first. The OpenAI key is plaintext today (F4c). Docs are currently wrong in ways that mislead self-hosters (see F5). |
 | **P1 – Import correctness** — **cleared to start** | F2 (FITID/external-ID dedupe + QIF), F3a (API cursor paging + filters, MCP schemas), first F5b delivery (`docs/connectors.md`, PR checklist, doc-drift script) | F2's `external_id` column is the dedupe key F1 needs. F3a is self-contained and makes no network calls. |
-| **P2 – Opt-in connectors + infra** | Shared job runner with two drivers (§3), F1 (SimpleFIN, optional), F3b (outbound webhook) | All of these need a background scheduler, which does not exist today (§3). They use the P0 secret box. Blocked by Q4, Q5, Q8, Q14. |
+| **P2 – Opt-in connectors + infra** | Shared job runner with two drivers (§3), F1 (SimpleFIN, optional), F3b (outbound webhook) | All of these need a background scheduler, which does not exist today (§3). They use the P0 secret box. P2 is unblocked by the decisions on Q4, Q5, Q8, Q14 (§8), recorded as approved by Jeremy on Jan 1, 2027. |
 | **P3 – Assistive + tax** | F4b (receipt OCR, local engine by default), F7 (Schedule E pack) | Independent of connectors. F7 needs new basis/improvement data and the IRS-figure check. Blocked by Q10a, Q10b, Q15, ENG-1. |
 | **P4 – Planning + performance** | F8 (opt-in price feed + daily valuation series), F6 (multi-year forecast) | F8 reuses the P2 job runner. F6 can use F8 return assumptions but does not require them. Blocked by Q13; Q16 blocks F8 release. |
 | Continuous | F5b (docs refresh at the end of each phase) | Docs go stale quickly. Plan/feature docs written Oct 16–17 missed OFX (landed Oct 26) and receipts (Oct 27). |
@@ -1131,11 +1136,11 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
 | Q1 | **"Prefer local processing (Ollama)"** is not written anywhere in the repo docs checked. Should it become a written principle (e.g., in `docs/plan.md`)? | **Partly resolved.** For receipts, F4b now says: local default, with remote providers as labeled, default-off overrides. Whether to write a general principle stays open. | P3 (wording only) |
 | Q2 | **Plan amendment.** Moving live bank sync and the live quote feed from "not in v2" (`docs/plan.md:43-44`) to opt-in connectors. | **Resolved Oct 31, 2026:** approved as opt-in, default-off connectors. Written in P0 (F5a FR1a). | — |
 | Q3 | **Deployment target.** Vercel vs Docker/Node. | **Resolved Oct 31, 2026:** "production" is whichever environment the operator selects (`HONEYJAR_ENV=production`, §4.1), on any host. F4a applies there. The job runner supports both Docker/Node (`inprocess`) and serverless/cron (`http` tick) (§3.1). | — |
-| Q4 | **SimpleFIN cost.** The Bridge has a user subscription. Is the household expected to pay it directly? (Current price not verified.) | Open | P2 |
-| Q5 | **Auto-approve.** Should staged connector rows with an exact `external_id` match and no fuzzy matches ever auto-import? The draft says no. | Open | P2 |
+| Q4 | **SimpleFIN cost.** The Bridge has a user subscription. Is the household expected to pay it directly? (Current price not verified.) | **Resolved Jan 1, 2027:** Whoever runs the server (the household) pays SimpleFIN directly. | — |
+| Q5 | **Auto-approve.** Should staged connector rows with an exact `external_id` match and no fuzzy matches ever auto-import? The draft says no. | **Resolved Jan 1, 2027:** Exact `external_id` matches never auto-import. They always go to review. | — |
 | Q6 | **Webhook payload.** Ids only, or amount, merchant and memo too? Which events first? | **Resolved Oct 31, 2026:** a minimal signed payload (event type, transaction id, account id, timestamp, HMAC; no amount, merchant or memo). The receiver fetches details through the API. `transaction.created` ships first; the other events come later. Events, formatters and targets are registries (F3b FR12). | — |
 | Q7 | **Rate limiting** is per-process memory (`api:16`). Is that acceptable for multi-instance and serverless deployments? | Open | P1 (docs note); P2 if it changes |
-| Q8 | **Dates and currency.** Which timezone converts SimpleFIN epochs to dates (household setting vs server)? Should non-USD accounts be blocked? | Open | P2 |
+| Q8 | **Dates and currency.** Which timezone converts SimpleFIN epochs to dates (household setting vs server)? Should non-USD accounts be blocked? | **Resolved Jan 1, 2027:** SimpleFIN dates convert in UTC. Non-USD accounts are rejected. | — |
 | Q9 | **QIF.** Which date locales should be supported? Should QIF categories (`L` field) map to HoneyJar categories? | **Closed, decided Oct 31, 2026 (Jeremy, about 1:49 PM ET):** the defaults are approved exactly as proposed. They are F2 FR2a–FR2c and AC6–AC13; sources and rationale are in §8.1. | — |
 | Q10 | **OCR engine.** | **Engine resolved Oct 31, 2026:** the default is a local, in-process OCR library with no network calls, behind a pluggable interface. Ollama, Grok and OpenAI are opt-in overrides, and remote ones are labeled. Results always go through user review (F4b). | — |
 | Q10a | **OCR eval set.** Who assembles the ≥ 30-receipt labeled set, and what privacy handling applies? | Open | P3 |
@@ -1145,7 +1150,7 @@ Mobile apps, multi-currency, aggregators other than SimpleFIN, tax filing, and i
 | Q12 | **Price provider.** | **Resolved Oct 31, 2026:** a pluggable `PriceProvider` adapter, with Tiingo as the default and Alpha Vantage as the fallback. Operators supply their own keys; there is no Yahoo scraping; the job runs in the morning ET. Adjusted prices come from Tiingo's `adjClose`; Alpha Vantage's free tier is raw only (F8 FR2a). | — |
 | Q16 | **Tiingo license.** The free and Power plans are "Internal Use Only: you may not display or share the data with another person". Does showing prices to other members of the same household comply? **UNVERIFIED** legal reading. | Open (new in v1.2) | P4 release (not P4 start) |
 | Q13 | **Snapshots.** How are `snapshots` rows written today (no insert found in `data.server.ts`)? F6 may want to seed from them. | Open | P4 |
-| Q14 | **Existing `accounts.connected` flag.** Should it be renamed, or its label clarified, to avoid confusion with real connectors (`desk:752`, `desk:783`)? | Open | P2 |
+| Q14 | **Existing `accounts.connected` flag.** Should it be renamed, or its label clarified, to avoid confusion with real connectors (`desk:752`, `desk:783`)? | **Resolved Jan 1, 2027:** Relabel `accounts.connected` in the UI only. No rename. | — |
 | HJ-007 | **compose.yaml production default.** | **Decided by Jeremy, Oct 31, 2026:** `compose.yaml` defaults to `HONEYJAR_ENV=production` and drops the built-in dev secret. The app refuses to start without a real `BETTER_AUTH_SECRET`, with an actionable error. The upgrade note for existing Docker installs is kept (F4a FR1, FR3, AC1–AC1b). | — |
 | Q15 | **Receipt storage on serverless hosts.** `files:7` writes to the local disk. Where do receipts persist on a serverless production host (object storage, or not supported)? **UNVERIFIED** whether any current serverless deploy keeps them. | Open (new in v1.1) | P3 (F4b on serverless); existing gap |
 
